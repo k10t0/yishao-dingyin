@@ -460,6 +460,7 @@ try {
     await sleep(page, 300);
     await page.screenshot({ path: path.join(OUT, 'final-share-modal.png') });
     assert.equal(await page.locator('.modal-card .modal-title').textContent(), '战绩出炉！');
+    assert.match(await page.locator('.share-modal .modal-sub').textContent(), /二维码、网址和班级码/);
 
     // 复制文案（授予剪贴板权限）
     await page.locator('#share-copy').click();
@@ -467,6 +468,7 @@ try {
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(clip, /《一勺定音》周一 · 实习窗口拿到了 S 级/);
     assert.match(clip, /手可以抖，饭不能洒/);
+    assert.match(clip, /https?:\/\//);
 
     // 下载 PNG
     const [download] = await Promise.all([
@@ -567,7 +569,11 @@ try {
   // =======================================================================
   await runTest('今日一勺：固定挑战 ×1.32（不受练习设置影响）/ 8 位同学 / 3 种菜轮换，重开同种子', async () => {
     const errors = [];
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 1,
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const page = await context.newPage();
     trackErrors(page, errors);
     await openGame(page);
@@ -648,7 +654,11 @@ try {
     const errors = [];
     const calls = [];
     let submitted = null;
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 1,
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const page = await context.newPage();
     trackErrors(page, errors);
     const globalRows = [
@@ -820,6 +830,29 @@ try {
     assert.equal(await page.locator('#lb-submit').textContent(), '已上榜 ✓');
     assert.equal(await page.locator('#lb-submit').isDisabled(), true);
     await page.screenshot({ path: path.join(OUT, 'final-daily-result.png') });
+
+    // 带班级码的战绩卡：保存图片供目检，并验证复制文案包含班级码与网址
+    await page.locator('#result-share').click();
+    await page.waitForSelector('#share-preview-img', { timeout: 7000 });
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('#share-preview-img');
+        return Boolean(img && img.complete && img.naturalWidth === 1080);
+      },
+      null,
+      { timeout: 5000 },
+    );
+    assert.match(await page.locator('.share-modal .modal-sub').textContent(), /二维码、网址和班级码/);
+    const dailyCard = await page.evaluate(() => document.querySelector('#share-preview-img').src);
+    await fs.writeFile(path.join(OUT, 'share-card-daily.png'), Buffer.from(dailyCard.split(',')[1], 'base64'));
+    await page.locator('#share-copy').click();
+    await sleep(page, 250);
+    const dailyClip = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(dailyClip, /班级码 G23B/);
+    assert.match(dailyClip, /https?:\/\//);
+    await page.locator('.modal-close').click();
+    await page.waitForFunction(() => window.__YISHAO__?.getState().modalOpen === false);
+    await sleep(page, 200);
 
     // 修改班级码后按钮恢复成“更新上榜”，让玩家可以把同一成绩补进另一个班
     await page.locator('#lb-class').fill('g24c');

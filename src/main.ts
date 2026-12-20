@@ -1223,7 +1223,7 @@ function openSettings(): void {
       </div>
       ${supportEntry}
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
-      <p class="credits">《一勺定音》v1.4.0 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
+      <p class="credits">《一勺定音》v1.4.1 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
     '设置',
   );
@@ -1323,7 +1323,7 @@ function openShareModal(result: RunResult, card: ShareCardData): void {
     `<div class="modal-card share-modal">
       <button class="modal-close" type="button" data-close-modal aria-label="关闭分享">×</button>
       <h2 class="modal-title">战绩出炉！</h2>
-      <p class="modal-sub">长按图片保存，或点下面的按钮。发到班群，看看谁的手更稳。</p>
+      <p class="modal-sub">长按保存，或点下面的按钮。战绩卡自带二维码、网址和班级码，发到班群让同学直接来挑战。</p>
       <div class="share-preview">
         <img id="share-preview-img" src="${card.dataUrl}" alt="《一勺定音》${result.weekday} ${result.title}的 ${result.grade} 级战绩卡" draggable="false" />
       </div>
@@ -1382,7 +1382,7 @@ async function handleShareClick(): Promise<void> {
   resultShare.disabled = true;
   resultShare.textContent = '正在生成…';
   try {
-    const card = await createShareCard(result);
+    const card = await createShareCard(result, { classCode: profile.classCode });
     if (currentResult !== result) return;
     openShareModal(result, card);
   } catch (error) {

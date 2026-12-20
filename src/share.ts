@@ -7,12 +7,37 @@ const DISPLAY = '"ZCOOL KuaiLe", "Microsoft YaHei", "PingFang SC", sans-serif';
 const BODY = '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif';
 const TEAL = '#245F5D';
 const TEAL_DARK = '#184B4B';
+/** 分享卡右下角二维码与网址文字指向的线上地址（二维码图片：public/share-qr.png）。 */
+const GAME_SHARE_LABEL = 'xuzhiyu001.github.io/yishao-dingyin';
 
 export interface ShareCardData {
   dataUrl: string;
   blob: Blob;
   text: string;
   filename: string;
+}
+
+export interface ShareCardOptions {
+  /** 玩家在浏览器里保存的班级码；没有就不显示，改成引导语。 */
+  classCode?: string | null;
+}
+
+function shareClassCode(raw?: string | null): string {
+  const code = (raw ?? '').trim().toUpperCase();
+  return /^[A-Z0-9_-]{4,12}$/.test(code) ? code : '';
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 }
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -204,13 +229,14 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${out}…`;
 }
 
-function buildShareText(result: RunResult, includeUrl: boolean): string {
+function buildShareText(result: RunResult, includeUrl: boolean, classCode = ''): string {
   const where = result.mode === 'daily' ? `今日一勺（${result.dateLabel ?? ''}）` : `${result.weekday} · ${result.title}`;
   const lines = [
     `我在《一勺定音》${where}拿到了 ${result.grade} 级！`,
     `综合得分 ${result.score}，抖勺指数 ${result.tremorIndex}，最高连击 ×${result.maxCombo}。`,
     '手可以抖，饭不能洒——来跟我比一勺？',
   ];
+  if (classCode) lines.push(`班级码 ${classCode}，来我们班比一勺？`);
   if (includeUrl && typeof location !== 'undefined') lines.push(location.href.split('?')[0]);
   return lines.join('\n');
 }
@@ -218,13 +244,16 @@ function buildShareText(result: RunResult, includeUrl: boolean): string {
 /**
  * 画一张 1080×1440 的竖版战绩卡。所有文字都在本地 Canvas 上绘制，不上传任何数据。
  */
-export async function createShareCard(result: RunResult): Promise<ShareCardData> {
+export async function createShareCard(result: RunResult, options: ShareCardOptions = {}): Promise<ShareCardData> {
+  const classCode = shareClassCode(options.classCode);
   try {
     await document.fonts.load(`64px "ZCOOL KuaiLe"`, '一勺定音手可以抖饭不能洒');
     await document.fonts.ready;
   } catch {
     // 字体加载失败就用系统字体，卡片仍然能生成。
   }
+  // 二维码加载失败时卡片仍会生成，只是右下角少一个码（网址与班级码文字仍在）。
+  const qrImg = await loadImage('./share-qr.png');
   const W = 1080;
   const H = 1440;
   const canvas = document.createElement('canvas');
@@ -510,31 +539,49 @@ export async function createShareCard(result: RunResult): Promise<ShareCardData>
   ctx.font = `500 25px ${BODY}`;
   ctx.fillText(fitText(ctx, hl?.note ?? '行云流水，一勺一饭。', cardW - 76), cardX + 38, highY + 294);
 
-  // ---------- 底部 Slogan ----------
+  // ---------- 底部：二维码 + 网址 + 班级码（每一张转发图都自带入口） ----------
   ctx.save();
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = INK;
-  ctx.font = `64px ${DISPLAY}`;
-  ctx.fillText('手可以抖，饭不能洒。', W / 2, 1330);
-  ctx.fillStyle = 'rgba(95,71,47,0.84)';
-  ctx.font = `500 26px ${BODY}`;
-  ctx.fillText('一勺一饭，都不容易 · 今天也记得谢谢食堂的师傅们', W / 2, 1380);
-  ctx.restore();
-  // 角落的小装饰
-  for (const [sx, sy, size, color, rot] of [
-    [86, 1253, 19, '#F2A73B', -0.2],
-    [996, 1260, 15, '#E6543A', 0.3],
-    [140, 1198, 10, '#2F7C78', 0.1],
-    [940, 1203, 11, '#F2A73B', 0.4],
-  ] as const) {
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(rot);
-    star(ctx, 0, 0, size, size * 0.42);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.restore();
+  ctx.font = `48px ${DISPLAY}`;
+  ctx.fillText('手可以抖，饭不能洒。', cardX, 1308);
+  ctx.fillStyle = '#6B4527';
+  ctx.font = `700 27px ${BODY}`;
+  const invite = classCode ? `扫码来跟我比一勺 · 班级码 ${classCode}` : '扫码来跟我比一勺 · 和同学约个班级码';
+  ctx.fillText(fitText(ctx, invite, 730), cardX, 1352);
+  ctx.fillStyle = '#735432';
+  ctx.font = `600 22px ${BODY}`;
+  ctx.fillText(fitText(ctx, GAME_SHARE_LABEL, 730), cardX, 1388);
+  ctx.fillStyle = 'rgba(95,71,47,0.82)';
+  ctx.font = `500 20px ${BODY}`;
+  ctx.fillText(fitText(ctx, '一勺一饭，都不容易 · 记得谢谢食堂的师傅们', 730), cardX, 1422);
+
+  // 右下二维码：白底圆角卡片 + 墨线描边，和弹窗里的风格一致。
+  const qrSize = 160;
+  const qrX = W - cardX - qrSize - 8;
+  const qrY = 1264;
+  rr(ctx, qrX - 8 + 3, qrY - 8 + 4, qrSize + 16, qrSize + 16, 22);
+  ctx.fillStyle = 'rgba(77,47,22,0.18)';
+  ctx.fill();
+  rr(ctx, qrX - 8, qrY - 8, qrSize + 16, qrSize + 16, 22);
+  ctx.fillStyle = '#FFFDF8';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  if (qrImg) {
+    const smoothing = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    ctx.imageSmoothingEnabled = smoothing;
+  } else {
+    ctx.fillStyle = '#8C6A4A';
+    ctx.font = `700 22px ${BODY}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('扫码入口', qrX + qrSize / 2, qrY + qrSize / 2);
   }
+  ctx.restore();
 
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -546,7 +593,7 @@ export async function createShareCard(result: RunResult): Promise<ShareCardData>
   return {
     dataUrl,
     blob,
-    text: buildShareText(result, true),
+    text: buildShareText(result, true, classCode),
     filename: `yishao-dingyin-${result.dayId}-${result.grade}.png`,
   };
 }
