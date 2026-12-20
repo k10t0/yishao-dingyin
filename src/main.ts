@@ -1223,7 +1223,7 @@ function openSettings(): void {
       </div>
       ${supportEntry}
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
-      <p class="credits">《一勺定音》v1.4.1 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
+      <p class="credits">《一勺定音》v1.4.2 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
     '设置',
   );

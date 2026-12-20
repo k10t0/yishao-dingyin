@@ -6,7 +6,7 @@
 
 不用登录，没有广告，也没有任何 AI 接口。所有画面、音效和分享卡都在你的浏览器里实时生成；主线、每日挑战和存档完全在本地运行，只有你主动“上榜”或查看“今日榜 / 班级榜”时才会请求 Supabase 榜单。
 
-**在线试玩 / 发给同学：** <https://xuzhiyu001.github.io/yishao-dingyin/>（手机浏览器扫码或直接打开即可，详见 [用手机玩](#用手机玩)）
+**在线试玩 / 发给同学：** <https://k10t0.github.io/yishao-dingyin/>（手机浏览器扫码或直接打开即可，详见 [用手机玩](#用手机玩)）
 
 ![主菜单](preview/menu.png)
 
@@ -32,7 +32,7 @@ pnpm preview
 
 ### 用手机玩
 
-- **直接玩 / 发给同学**：手机直接打开 **<https://xuzhiyu001.github.io/yishao-dingyin/>**，或扫 [preview/phone-qr.png](preview/phone-qr.png)。用流量、在微信里发给同学都能开（建议用系统浏览器获得最佳全屏体验）。首次打开若只有文字没有画面，多等一两秒让静态资源加载完。
+- **直接玩 / 发给同学**：手机直接打开 **<https://k10t0.github.io/yishao-dingyin/>**，或扫 [preview/phone-qr.png](preview/phone-qr.png)。用流量、在微信里发给同学都能开（建议用系统浏览器获得最佳全屏体验）。首次打开若只有文字没有画面，多等一两秒让静态资源加载完。
 - **同一个 Wi-Fi 下本地预览**（开发时用）：在电脑上运行 `pnpm preview`（监听 `0.0.0.0:4178`），手机访问 `http://<电脑的局域网IP>:4178/`。`localhost` 和 `192.168.x.x` 只在你自己的电脑/局域网内有效，不能直接发给别人。
 - **手机端操作**：竖屏拿稳；拇指在菜盆上按住别动，等“这一勺”接近目标时再朝餐盘慢慢拖动；中途提前减速，拖到盘心附近**等它停稳**再松手。手指会挡住勺尖，所以勺尖刻意画在手指上方 30px。第一次点击屏幕后音效才会解锁，这是浏览器的规矩。
 
@@ -146,7 +146,9 @@ v1.2 后共 **68 条单元测试**；`feel.test.ts` 新增了运输距离 ≥240
 
 ![带班级码的分享卡](preview/share-card-class.png)
 
-分享卡上的二维码已用 `zxing-cpp` 解码验证，指向 `https://xuzhiyu001.github.io/yishao-dingyin/`。
+分享卡上的二维码已用 `zxing-cpp` 解码验证，指向 `https://k10t0.github.io/yishao-dingyin/`。
+
+> GitHub 账号在 2026-12-21 由 `xuzhiyu001` 改名为 `k10t0`，公网地址随之从 `xuzhiyu001.github.io/yishao-dingyin/` 迁移到 `k10t0.github.io/yishao-dingyin/`；旧的分享卡/二维码已失效，请用新版卡片。浏览器本地存档按域名隔离：老玩家换到新域名后主线进度、昵称/班级码需要重新填；Supabase 里的线上榜单记录不会丢。
 
 ![毕业页](preview/ending.png)
 

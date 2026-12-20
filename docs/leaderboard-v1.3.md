@@ -140,7 +140,7 @@ fetchDailyLeaderboard({dateKey, classCode, viewerId, limit:30})
   - 用 8 单完美打了一局，提交 `榜单测试员 / E2ETEST / 1012 分`，返回 `今日榜第 2 名 / 共 2 人 · 班级榜第 2 名 / 共 2 人`；
   - 今日榜与班级榜弹窗都读到该记录并用“我”高亮；
   - 随后在 Supabase SQL Editor 里删除了 `class_code = 'E2ETEST'` 的两条测试数据并验证 `remaining = 0`。
-- **生产域名实测**（`https://xuzhiyu001.github.io/yishao-dingyin/`）：
+- **生产域名实测**（当时为 `https://xuzhiyu001.github.io/yishao-dingyin/`；GitHub 账号后来改名 `k10t0`，现地址为 `https://k10t0.github.io/yishao-dingyin/`）：
   - 部署完成后在公网页面里直接调用同一套 RPC 写入一条 `端到端验证 / E2ETEST2 / 432 分 / B 级` 的临时成绩（验证 GitHub Pages → Supabase 的 CORS 与 publishable key POST 链路）；
   - 打开班级榜 `E2ETEST2`，UI 正常显示该行与“班级码 E2ETEST2 · 1 位同学上榜”；
   - 随后再次在 SQL Editor 里删除所有 `E2ETEST*` 测试数据，并确认 `select count(*) from public.scores` 为 **0**——v1.3 以空榜状态交付。此后已有玩家提交记录，线上以实时榜单为准，这些真实成绩不应由我们清理。

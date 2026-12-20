@@ -8,7 +8,7 @@ const BODY = '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif';
 const TEAL = '#245F5D';
 const TEAL_DARK = '#184B4B';
 /** 分享卡右下角二维码与网址文字指向的线上地址（二维码图片：public/share-qr.png）。 */
-const GAME_SHARE_LABEL = 'xuzhiyu001.github.io/yishao-dingyin';
+const GAME_SHARE_LABEL = 'k10t0.github.io/yishao-dingyin';
 
 export interface ShareCardData {
   dataUrl: string;

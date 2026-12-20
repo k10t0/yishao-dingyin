@@ -4,7 +4,7 @@
 
 ## 当前状态（2026-12-20 已上线）
 
-- 已创建并连接 Supabase 项目 `xuzhiyu001's Project`（Project ref：`qqbenwmeewdtqdtprrrx`，region：`eu-west-1`）。
+- 已创建并连接 Supabase 项目 `xuzhiyu001's Project`（Project ref：`qqbenwmeewdtqdtprrrx`，region：`eu-west-1`；GitHub 账号后来改名为 `k10t0`，Supabase 项目名未改）。
 - 已执行 [supabase/schema.sql](../supabase/schema.sql)：创建 `scores` 表、两个 RPC 函数，并关闭表的直接读写权限。
 - 前端使用的公开配置在 [src/leaderboard-config.ts](../src/leaderboard-config.ts)：
   - `LEADERBOARD_URL`：`https://qqbenwmeewdtqdtprrrx.supabase.co`
