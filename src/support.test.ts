@@ -14,12 +14,14 @@ describe('自愿打赏配置', () => {
     expect(supportEnabled({ wechatQrImage: '', afdianUrl: 'http://afdian.com/a/example' })).toBe(false);
   });
 
-  it('打赏外链只接受 HTTPS，拒绝 javascript: / http 等不安全地址', () => {
+  it('打赏外链只接受 HTTPS，拒绝 javascript: / http 等不安全地址；当前已配置微信赞赏码', () => {
     expect(safeSupportUrl('https://afdian.com/a/example')).toBe('https://afdian.com/a/example');
     expect(safeSupportUrl('http://afdian.com/a/example')).toBeNull();
     expect(safeSupportUrl('javascript:alert(1)')).toBeNull();
     expect(safeSupportUrl('not a url')).toBeNull();
-    expect(SUPPORT_CONFIG.wechatQrImage).toBe('');
+    expect(SUPPORT_CONFIG.wechatQrImage).toBe('./support/wechat-tip.png');
+    expect(SUPPORT_CONFIG.wechatQrCaption).toBe('XZY 的赞赏码');
     expect(SUPPORT_CONFIG.afdianUrl).toBe('');
+    expect(supportEnabled()).toBe(true);
   });
 });

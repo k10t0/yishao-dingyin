@@ -1149,9 +1149,10 @@ function openSupportModal(): void {
   if (!qr && !afdian) return;
   const channels: string[] = [];
   if (qr) {
+    const caption = SUPPORT_CONFIG.wechatQrCaption?.trim() || '微信扫一扫 / 长按识别 · 赞赏码';
     channels.push(`<div class="tip-qr-wrap">
-      <img class="tip-qr" src="${escapeHtml(qr)}" alt="微信赞赏码" width="196" height="196" />
-      <p class="tip-qr-cap">微信扫一扫 / 长按识别 · 赞赏码</p>
+      <img class="tip-qr" src="${escapeHtml(qr)}" alt="${escapeHtml(caption)}" width="196" height="196" />
+      <p class="tip-qr-cap">${escapeHtml(caption)}</p>
     </div>`);
   }
   if (afdian) {
@@ -1164,10 +1165,11 @@ function openSupportModal(): void {
         <span class="tip-mark" aria-hidden="true">♥</span>
         <h2 class="modal-title tip-title">请作者喝杯豆浆</h2>
       </div>
-      <p class="modal-sub tip-sub">《一勺定音》免费、无广告、无内购。如果它让你笑了，可以自愿请作者喝杯豆浆。</p>
+      <p class="modal-sub tip-sub">《一勺定音》免费、无广告、无内购。手可以抖，饭不能洒；如果它让你的今天轻松了一点，可以自愿请作者喝杯豆浆。</p>
       <div class="tip-rule"><span aria-hidden="true">✦</span><span><b>打赏不解锁任何内容</b>，也不会影响主线或榜单成绩。</span></div>
       ${channels.join('')}
-      <p class="tip-note">未成年人请先征得家长同意，量力而行，不用攀比。<br />每一杯豆浆都会变成下一道菜或下一勺汤。</p>
+      <p class="tip-warm">谢谢你把这五分钟，留给一勺热饭。</p>
+      <p class="tip-note">请不请都没关系，能来玩就已经很开心。<br />未成年人请先征得家长同意，量力而行，不用攀比。<br />每一杯豆浆，都会变成下一道菜或下一勺汤。</p>
       <div class="modal-actions">
         <button type="button" class="btn btn-cream btn-wide tip-close" data-close-modal>先不破费，回去打饭</button>
       </div>

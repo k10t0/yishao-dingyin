@@ -91,26 +91,26 @@ async function waitForGoodRelease(page, timeout = 4000) {
  * 鼠标方式完美出餐一次：手停稳舀到接近目标 -> 匀速拖到盘心 -> 松手。
  * 返回这一次的评分，不负责等待下一位入座。如果意外“全洒了”会返回 kind=miss。
  */
-async function serveOnceMouse(page) {
+async function serveOnceMouse(page, holdOverride = null) {
   const st = await state(page);
   assert.equal(st.ui, 'playing');
   assert.ok(st.session && !st.session.resolveKind, '应当处于可舀饭的等待状态');
   const target = st.session.order.target;
   const index = st.session.currentIndex;
+  // 每日一勺固定挑战 ×1.32，运输中的晃动会滴掉 1–6g，所以要舀到目标上方约 1.5g 再拖；
+  // 标准主线（周一 / 周五）滴漏少，仍按原来的目标下方 4.05g 停手，避免拖着拖着超过黄金区上沿。
+  const holdDelta = holdOverride ?? (st.session.tremorMode === 'challenge' ? 1.5 : -4.05);
   const pot = await toPagePoint(page, POT.x, POT.y);
   const plate = await toPagePoint(page, PLATE.x, PLATE.y);
   await page.mouse.move(pot.x, pot.y);
   await sleep(page, 60);
   await page.mouse.down();
   await page.waitForFunction(
-    (t) => {
+    ({ t, delta }) => {
       const s = window.__YISHAO__?.getState().session;
-      // 挑战 / 每日固定难度下，运输途中晃动会滴掉 1–6g（实测）。
-      // 舀到目标上方约 1.5g 再拖，实际送达分量仍能落在目标 ±7% 的黄金区里；
-      // 停在目标下方反而会因滴漏从 perfect 掉成 good / ok。
-      return Boolean(s && s.weight >= t + 1.5);
+      return Boolean(s && s.weight >= t + delta);
     },
-    target,
+    { t: target, delta: holdDelta },
     { polling: 'raf', timeout: 7000 },
   );
   // 一开始拖动，加量就会停；然后以大约 170–200 逻辑像素/秒的速度拖过去。
@@ -184,7 +184,8 @@ async function servePerfectMouse(page, label = '') {
  */
 async function serveTolerantMouse(page, label = '') {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const result = await serveOnceMouse(page);
+    // 宽容流程里统一多舀一点，抵消晃动滴漏，至少保证分量落进黄金区附近；是否 perfect 不作要求。
+    const result = await serveOnceMouse(page, 1.5);
     if (result.kind === 'miss') {
       console.log(`  ↻ ${label} 意外全洒了，按玩法重舀一勺`);
       await page.waitForFunction(
@@ -691,6 +692,29 @@ try {
     });
     await openGame(page);
 
+    // 自愿打赏：已配置微信赞赏码；入口出现在主菜单，弹窗显示真实赞赏码与“不卖数值”说明
+    assert.equal(await page.locator('#menu-support').isVisible(), true, '配置赞赏码后应显示爱心打赏入口');
+    await page.locator('#menu-support').click();
+    await page.waitForSelector('.tip-modal');
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.tip-qr');
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
+    const tipText = await page.locator('.tip-modal').innerText();
+    assert.match(tipText, /请作者喝杯豆浆/);
+    assert.match(tipText, /打赏不解锁任何内容/);
+    assert.match(tipText, /未成年人请先征得家长同意/);
+    assert.match(tipText, /XZY 的赞赏码/);
+    assert.match(tipText, /谢谢你把这五分钟，留给一勺热饭/);
+    assert.match(tipText, /请不请都没关系/);
+    assert.equal(await page.locator('.tip-afdian').count(), 0, '只配置微信赞赏码时不应出现爱发电按钮');
+    const tipBox = await page.locator('.tip-modal').boundingBox();
+    assert.ok(tipBox && tipBox.y + tipBox.height < 844, '390×844 下打赏弹窗应完整显示');
+    await sleep(page, 350);
+    await page.screenshot({ path: path.join(OUT, 'final-support.png') });
+    await page.locator('.tip-close').click();
+    await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
+
     // 主菜单的奖杯按钮：今日榜默认加载、显示“我”的高亮、榜单信息完整
     await page.locator('#menu-board').click();
     await page.waitForSelector('.board-row');
@@ -764,11 +788,8 @@ try {
     assert.match(feedback, /已上榜！今日榜第 2 名 \/ 共 9 人/);
     assert.match(feedback, /班级榜第 1 名 \/ 共 3 人/);
     assert.ok(submitted, '应当发出 submit_daily_score');
-    const todayKey = await page.evaluate(() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    });
-    assert.equal(submitted.p_date_key, todayKey);
+    // 用这一局实际的开局日期，而不是断言时的 new Date()——否则跨午夜运行会误判成“提交了明天”。
+    assert.equal(submitted.p_date_key, dailyResult.dayId.replace(/^daily-/, ''));
     assert.equal(submitted.p_nickname, '手稳的番茄');
     assert.equal(submitted.p_class_code, 'G23B');
     assert.equal(submitted.p_served_count, 8);

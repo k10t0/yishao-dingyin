@@ -5,8 +5,9 @@
 ## 当前状态
 
 - 代码和弹窗已经做好：主菜单右上角会出现一颗爱心按钮，打开“请作者喝杯豆浆”。
-- 目前 `src/support.ts` 里的两个渠道都为空，所以**爱心按钮会自动隐藏**，不会给玩家看到一个还没准备好的入口。
-- 你把下面任意一种打赏方式准备好后，把 **赞赏码图片** 或 **爱发电主页链接** 发给我；我填进配置、重新构建并部署，入口就会出现。
+- 目前**已启用微信赞赏码**：作者提供的“XZY 的赞赏码”已裁掉多余留白与底部横幅，保存为 `public/support/wechat-tip.png`（610×610），并在 `src/support.ts` 里配置为 `wechatQrImage: './support/wechat-tip.png'`、`wechatQrCaption: 'XZY 的赞赏码'`；线上爱心入口已显示。
+- 目前**未启用爱发电**：`afdianUrl` 为空，弹窗里不显示爱发电按钮。以后把主页链接填入即可，弹窗自动多一个按钮。
+- 如果以后你在微信里更新/重新生成了赞赏码，把新图发我替换 `public/support/wechat-tip.png` 并重新部署即可。
 - 不接入支付 SDK、不保存订单、不统计打赏名单；游戏里只展示你自己的二维码/链接。
 
 ## 方式一：微信赞赏码（推荐，最简单）
@@ -24,10 +25,11 @@
 
 参考资料：[微信支付用户使用手册 · 收付款 · 赞赏码](https://pay.weixin.qq.com/doc/user/4021838219)（更新时间 2026.06）。
 
-**你要做的：**
+**这件事已经做好了：**
 
-- 把这第 4 步保存的二维码图片发给我，或者在仓库里放到 `public/support/wechat-tip.png`；
-- 我会把 `SUPPORT_CONFIG.wechatQrImage` 设为 `'./support/wechat-tip.png'`，然后部署。
+- 你发来的赞赏码已裁成方形（去掉底部金色横幅和多余白边），放在 `public/support/wechat-tip.png`；
+- `SUPPORT_CONFIG.wechatQrImage` 已设为 `'./support/wechat-tip.png'`，`wechatQrCaption` 设为 `'XZY 的赞赏码'`；
+- 以后如果重新生成赞赏码，把新图发我替换即可。
 
 > 建议用一张单独的、没有其他个人信息的赞赏码图片；**不要**把支付密码、验证码、身份证/银行卡照片发给任何人，包括我。赞赏码本身是公开收款码，但不要和实名信息一起发。
 >
@@ -60,12 +62,13 @@
 export const SUPPORT_CONFIG: SupportConfig = {
   // 把赞赏码图片放到 public/support/wechat-tip.png 后填这个相对路径
   wechatQrImage: './support/wechat-tip.png',
+  wechatQrCaption: 'XZY 的赞赏码',
   // 只允许 https 链接
-  afdianUrl: 'https://afdian.com/a/yourname',
+  afdianUrl: '',
 };
 ```
 
-两个字段都为空时，爱心按钮会自动隐藏；只填其中一个就只显示对应渠道。`afdianUrl` 只接受 HTTPS，`wechatQrImage` 必须是本地文件路径或 HTTPS 图片地址。
+两个渠道都为空时，爱心按钮会自动隐藏；只填其中一个就只显示对应渠道。`afdianUrl` 只接受 HTTPS，`wechatQrImage` 必须是本地文件路径或 HTTPS 图片地址；`wechatQrCaption` 是可选的二维码称呼。
 
 改完执行：
 
@@ -88,6 +91,12 @@ pnpm build
 
 ## 我这边已经做了的验证
 
-- 单元测试（`src/support.test.ts`）覆盖：两个渠道都空时关闭入口、单独配置微信/爱发电时开启、拒绝非 HTTPS / `javascript:` 链接；
-- 用临时测试渠道跑过 Playwright：390×844 与 375×667 下弹窗都能完整显示，二维码图片加载正常（`naturalWidth > 0`），爱发电链接为 `target="_blank" rel="noopener noreferrer"`，无控制台错误；临时二维码和临时链接已移除；
-- v1.4.0 已部署，但两个渠道目前为空，爱心入口在线上自动隐藏；等你的渠道到位后只需填写 `src/support.ts` 并重新构建部署，入口就会出现，不需要再改界面代码。
+- 单元测试（`src/support.test.ts`）覆盖：两个渠道都空时关闭入口、配置微信赞赏码时开启、拒绝非 HTTPS / `javascript:` 链接；
+- 用临时双渠道验证过：390×844 与 375×667 下二维码和爱发电按钮都能完整显示，爱发电链接带 `target="_blank" rel="noopener noreferrer"`；
+- 正式配置真实微信赞赏码后，Playwright E2E 会验证：主菜单爱心按钮可见 → 弹窗打开 → 图片加载成功（`naturalWidth > 0`）→ “XZY 的赞赏码”/“打赏不解锁任何内容”/未成年人提示存在 → 未配置爱发电时不出现爱发电按钮 → 390×844 下弹窗完整显示；不访问任何支付接口。
+
+## 赞赏码会过期/定期刷新吗？
+
+不会定期刷新。微信支付官方手册写明：**赞赏码生成后永久有效，可长期重复使用**，可保存到手机相册、发给好友或群聊。参考：[微信支付用户手册 · 赞赏码](https://pay.weixin.qq.com/doc/user/4021838219)。
+
+但以下情况旧图可能失效：你在微信里**重新生成/更新了赞赏码、修改了引导语或金额设置**；微信号注销、微信支付实名解除、账号被风控限制，或微信平台政策调整。遇到这些情况，把微信里最新的赞赏码截图发我替换即可，不需要定期维护。

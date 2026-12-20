@@ -12,11 +12,15 @@
  */
 export interface SupportConfig {
   wechatQrImage: string;
+  /** 二维码下方的称呼；留空时显示通用的“微信扫一扫 / 长按识别 · 赞赏码”。 */
+  wechatQrCaption?: string;
   afdianUrl: string;
 }
 
 export const SUPPORT_CONFIG: SupportConfig = {
-  wechatQrImage: '',
+  // 作者提供的“XZY 的赞赏码”：已裁掉多余留白与底部横幅（public/support/wechat-tip.png）。
+  wechatQrImage: './support/wechat-tip.png',
+  wechatQrCaption: 'XZY 的赞赏码',
   afdianUrl: '',
 };
 

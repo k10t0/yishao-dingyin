@@ -2495,7 +2495,7 @@ svg {
    请作者喝杯豆浆（自愿打赏）
    -------------------------------------------------------------------------- */
 
-.tip-modal {
+.modal-card.tip-modal {
   max-width: 346px;
   padding-top: 17px;
 }
@@ -2523,13 +2523,13 @@ svg {
   line-height: 1;
 }
 
-.tip-title {
+.tip-modal .tip-title {
   margin: 0;
   font-size: 24px;
   line-height: 1.2;
 }
 
-.tip-sub {
+.tip-modal .tip-sub {
   margin: 8px 0 9px;
   color: #6f553b;
   font-size: 12.5px;
@@ -2589,8 +2589,21 @@ svg {
   font-size: 17px;
 }
 
+.tip-warm {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fff1d6;
+  color: #7a3c24;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .tip-note {
-  margin: 9px 0 0;
+  margin: 7px 0 0;
   color: #7c6045;
   font-size: 10.5px;
   font-weight: 500;
@@ -2598,7 +2611,7 @@ svg {
   text-align: center;
 }
 
-.tip-close {
+.tip-modal .tip-close {
   min-height: 43px;
   font-size: 13px;
 }
