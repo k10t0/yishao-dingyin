@@ -1,0 +1,24 @@
+{
+  "name": "yishao-dingyin",
+  "private": true,
+  "version": "1.2.0",
+  "type": "module",
+  "description": "《一勺定音》— 一款关于手抖、稳准和午餐尊严的竖屏网页小游戏",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5178",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4178",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
