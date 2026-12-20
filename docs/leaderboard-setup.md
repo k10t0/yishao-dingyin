@@ -1,53 +1,52 @@
-# 每日榜 / 班级榜 · Supabase 配置步骤
+# 每日榜 / 班级榜 · Supabase 配置与维护
 
-《一勺定音》本体是纯静态站点（GitHub Pages）。跨设备榜单需要一张能写入的云数据库，这里选用 Supabase 免费版。**不要把数据库密码、`service_role` secret 或任何私人密钥发给别人，也不要写进前端代码。** 前端只需要 Project URL 和 anon / publishable key——它们本来就是给浏览器公开使用的。
+《一勺定音》本体是纯静态站点（GitHub Pages）。跨设备榜单需要一张能写入的云数据库，v1.3 选用 Supabase 免费版。
 
-## 1. 创建免费项目
+## 当前状态（2026-12-20 已上线）
 
-1. 打开 <https://supabase.com/dashboard>，用 GitHub 登录（授权 Supabase 访问你的 GitHub 账号即可，不需要给本仓库任何权限）。
-2. 点 **New project**：
+- 已创建并连接 Supabase 项目 `xuzhiyu001's Project`（Project ref：`qqbenwmeewdtqdtprrrx`，region：`eu-west-1`）。
+- 已执行 [supabase/schema.sql](../supabase/schema.sql)：创建 `scores` 表、两个 RPC 函数，并关闭表的直接读写权限。
+- 前端使用的公开配置在 [src/leaderboard-config.ts](../src/leaderboard-config.ts)：
+  - `LEADERBOARD_URL`：`https://qqbenwmeewdtqdtprrrx.supabase.co`
+  - `LEADERBOARD_KEY`：Supabase 的 publishable key（`sb_publishable_...`），是设计上可以公开的客户端 key。
+- 生产环境 RPC 已实测：读取榜单、提交成绩、同设备保留最高分、班级筛选都正常；实测产生的测试成绩已清空。
+- 端到端测试里的榜单提交使用 Playwright 网络 mock，不会写入线上数据库。
+
+> **不要**把数据库密码、`service_role` secret key 或任何私人密钥写进仓库或发到聊天里。前端只应持有 Project URL 和 anon / publishable key。
+
+## 如果以后要换一个 Supabase 项目（或从零复现）
+
+1. 打开 <https://supabase.com/dashboard>，用 GitHub 登录，新建一个免费组织（Organization）和项目：
    - Name：`yishao-dingyin`
-   - Database Password：点 Generate 生成一个强密码并自己保存好（不需要发给任何人）
-   - Region：选离你近的，例如 **Southeast Asia (Singapore)** 或 **Northeast Asia (Tokyo)**
+   - Database Password：自存，不需要发给任何人
+   - Region：Singapore 或 Tokyo 等离使用者近的区域
    - Plan：Free
-3. 等 1–2 分钟，直到项目状态变成 Active。
+   - Data Access：只勾选 **Enable Data API**；另外两个自动授权/自动 RLS 的选项可以不勾，SQL 里会显式处理权限。
+2. 左侧 **SQL Editor → New query**，粘贴 [supabase/schema.sql](../supabase/schema.sql) 全部内容并 **Run**。看到 `Success. No rows returned` 即成功。
+   - SQL 可重复执行，不会清掉已有成绩。
+   - 自检：`select * from public.get_daily_leaderboard(current_date, null, 10, null);` 第一次应为 0 行且不报错。
+3. 在 **Project Settings → API**（或 **API Keys**）复制 **Project URL** 和 **anon public / Publishable key**，替换 `src/leaderboard-config.ts` 中对应的两个常量。
+4. `pnpm build` 后重新部署 `gh-pages`，并在真实浏览器里跑一遍“提交 → 今日榜 → 班级榜”。
 
-## 2. 执行榜单 SQL
+## 权限与数据设计
 
-1. 左侧菜单打开 **SQL Editor** → **New query**。
-2. 把 [supabase/schema.sql](../supabase/schema.sql) 的全部内容粘贴进去。
-3. 点 **Run**。看到 `Success. No rows returned` 就是成功了。
-   - SQL 会创建 `scores` 表和两个只允许匿名调用的函数：`submit_daily_score`、`get_daily_leaderboard`。
-   - 表的直接读写权限被关闭，客户端只能通过这两个函数提交/读取榜单。
-   - 可以重复运行，不会清掉已有成绩。
-4. 自检（可选）：在 SQL Editor 新开一个 query，运行：
+- `scores` 表启用 RLS，同时 `revoke` 了 `anon` / `authenticated` 对表的直接读写；客户端只能调用两个 `security definer` 函数：
+  - `submit_daily_score(...)`：校验参数、同一 `player_id` 同一天只保留最高分，并返回今日榜/班级榜名次；
+  - `get_daily_leaderboard(date, class_code, limit, viewer)`：返回某个日期（或某个班级码）的前 N 名，`is_me` 高亮自己，不暴露任何 `player_id`。
+- 昵称 1–12 个字符；班级码 4–12 位大写字母/数字/下划线/短横线；分数 0–3000；统计字段均有范围校验。
+- 浏览器在 `localStorage` 的 `yishao.profile.v1` 里保存：匿名 `playerId`（UUID）、昵称、上次使用的班级码。没有登录、手机号或真实姓名。
+- 这是**娱乐榜单**：分数由客户端提交，服务端只能做范围和一致性检查，无法防止有人改前端作弊。要做严肃比赛，需要提交可重放的输入记录并在服务端复验。
 
-   ```sql
-   select * from public.get_daily_leaderboard(current_date, null, 10, null);
-   ```
+## 线上数据清理（测试用）
 
-   第一次应该是 0 行；不报错就说明函数可用。
+在 Supabase SQL Editor 里执行（会弹出 “Potential issue detected” 确认框，点橙色的 **Run query** 才是真正执行）：
 
-## 3. 把两个公开配置发给我
+```sql
+-- 只删测试班级码，不影响真实玩家
+delete from public.scores where class_code = 'E2ETEST' returning nickname, score;
 
-在 Supabase 左侧 **Project Settings → API**（有些界面叫 **Data API**）里找到并复制：
+-- 查看剩余行数
+select count(*) as remaining from public.scores where class_code = 'E2ETEST';
+```
 
-- **Project URL**：形如 `https://xxxxxxxxxxxx.supabase.co`
-- **anon public key** 或新的 **Publishable key**：形如 `sb_publishable_...`（或一串 JWT）
-
-把这两个值发到聊天里即可。**不要发送 `service_role` secret、数据库密码或 GitHub 密码。** 这两个值会被写进前端配置中，所有人打开网页都能看到，这是 Supabase 的正常用法（权限由上面的 RLS + 函数控制）。
-
-## 4. 接下来我会做的
-
-1. 把 Project URL 和 publishable/anon key 写入前端配置；
-2. 在“今日一勺”的结算页加入昵称、可选班级码和“上今日榜”按钮；
-3. 在主菜单加入“今日榜 / 班级榜”面板；
-4. 重新构建并部署 `gh-pages`，用真实浏览器跑一遍提交、排行榜读取和班级筛选；
-5. 用测试记录验证后，清空测试数据。
-
-## 数据与隐私说明（会写进游戏内说明）
-
-- 昵称由玩家自己填写，最多 12 个字符；班级码可选，4–12 位字母/数字/下划线/短横线。
-- 浏览器会在 `localStorage` 里生成一个随机匿名 `player_id`；它不是登录账号，只用于同一设备同一天只保留最高分，不会在榜单接口中返回。
-- 榜单是娱乐性质的：只对分数范围、连击、完美数量做合理性检查，不能防止有心人伪造成绩。以后要做严肃比赛，需要提交可重放的输入记录并在服务端校验。
-- 不采集真实姓名、手机号、学校名称；请用昵称或班级自拟代码。
+更完整的 v1.3 榜单说明见 [leaderboard-v1.3.md](leaderboard-v1.3.md)。

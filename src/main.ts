@@ -33,6 +33,19 @@ import type {
   TremorMode,
 } from './game/types';
 import { createShareCard, drawResultTrace, type ShareCardData } from './share';
+import {
+  fetchDailyLeaderboard,
+  isValidClassCode,
+  leaderboardErrorMessage,
+  loadProfile,
+  makeDefaultNickname,
+  normalizeClassCode,
+  normalizeNickname,
+  saveProfile,
+  submitDailyScore,
+  type LeaderboardRow,
+  type PlayerProfile,
+} from './leaderboard';
 
 // ---------------------------------------------------------------------------
 // DOM 快捷引用
@@ -66,6 +79,7 @@ const screenResult = $id<HTMLElement>('screen-result');
 const screenEnding = $id<HTMLElement>('screen-ending');
 
 const menuSound = $id<HTMLButtonElement>('menu-sound');
+const menuBoard = $id<HTMLButtonElement>('menu-board');
 const menuSettings = $id<HTMLButtonElement>('menu-settings');
 const startBtn = $id<HTMLButtonElement>('start-btn');
 const startLabel = $id<HTMLSpanElement>('start-label');
@@ -121,6 +135,13 @@ const resultPrimaryLabel = $id<HTMLSpanElement>('result-primary-label');
 const resultRetry = $id<HTMLButtonElement>('result-retry');
 const resultShare = $id<HTMLButtonElement>('result-share');
 const resultHome = $id<HTMLButtonElement>('result-home');
+const resultBoard = $id<HTMLDivElement>('result-board');
+const resultBoardTitle = $id<HTMLSpanElement>('result-board-title');
+const resultBoardOpen = $id<HTMLButtonElement>('result-board-open');
+const lbNickname = $id<HTMLInputElement>('lb-nickname');
+const lbClass = $id<HTMLInputElement>('lb-class');
+const lbSubmit = $id<HTMLButtonElement>('lb-submit');
+const lbFeedback = $id<HTMLParagraphElement>('lb-feedback');
 
 const endingServed = $id<HTMLElement>('ending-served');
 const endingShifts = $id<HTMLElement>('ending-shifts');
@@ -162,6 +183,22 @@ let scoreAnimToken = 0;
 let shareBusy = false;
 let lastHint = '';
 let lastHintWarn = false;
+let profile: PlayerProfile = loadProfile();
+saveProfile(profile);
+let lbSubmitting = false;
+let lbSubmitToken = 0;
+
+type BoardTab = 'today' | 'class';
+interface BoardModalState {
+  tab: BoardTab;
+  dateKey: string;
+  requestId: number;
+  controller: AbortController | null;
+}
+let boardModal: BoardModalState | null = null;
+
+const LB_INITIAL_FEEDBACK = '上榜会公开昵称、班级码与成绩，请勿填真实姓名；班级码和同学约同一个。';
+const LB_EMPTY_FEEDBACK = '上榜会公开昵称、班级码与成绩，请勿填真实姓名。';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.2v13.6L7.2 14.5H4z"/><path d="M15.4 8.7a4.7 4.7 0 0 1 0 6.6"/><path d="M18.2 6.1a8.2 8.2 0 0 1 0 11.8"/></svg>';
@@ -666,6 +703,19 @@ function populateResult(result: RunResult, outcome: ApplyResultOutcome): void {
   drawResultTrace(traceCanvas, hl);
 
   if (result.mode === 'daily') {
+    resultBoard.hidden = false;
+    resultBoardTitle.textContent = `${result.dateLabel ?? dateLabel(new Date())} · 每天一锅`;
+    lbSubmitToken += 1;
+    lbSubmitting = false;
+    lbSubmit.disabled = false;
+    lbSubmit.textContent = '上榜';
+    setLbFeedback(LB_INITIAL_FEEDBACK, '');
+    if (!profile.nickname) {
+      profile.nickname = makeDefaultNickname();
+      saveProfile(profile);
+    }
+    lbNickname.value = profile.nickname;
+    lbClass.value = profile.classCode;
     resultPrimary.dataset.action = 'daily-again';
     resultPrimaryLabel.textContent = '再抖一勺';
     resultRetry.dataset.action = 'home';
@@ -684,8 +734,303 @@ function populateResult(result: RunResult, outcome: ApplyResultOutcome): void {
     resultRetry.dataset.action = 'retry';
     resultRetry.textContent = '再来一次';
     resultHome.hidden = false;
+    resultBoard.hidden = true;
+    lbSubmitToken += 1;
+    lbSubmitting = false;
   }
   screenResult.scrollTop = 0;
+}
+
+// ---------------------------------------------------------------------------
+// 今日榜 / 班级榜
+// ---------------------------------------------------------------------------
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
+
+function setLbFeedback(text: string, tone: '' | 'ok' | 'err'): void {
+  lbFeedback.textContent = text;
+  lbFeedback.className = `lb-feedback${tone ? ` ${tone}` : ''}`;
+}
+
+function dateKeyLabel(dateKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateLabel(new Date());
+  return `${Number(match[2])}月${Number(match[3])}日`;
+}
+
+async function handleResultBoardSubmit(): Promise<void> {
+  if (lbSubmitting || !currentResult || currentResult.mode !== 'daily') return;
+  const result = currentResult;
+  const nickname = normalizeNickname(lbNickname.value);
+  if (!nickname) {
+    setLbFeedback('先给自己起个 1–12 个字的昵称吧。', 'err');
+    lbNickname.focus();
+    return;
+  }
+  if (!isValidClassCode(lbClass.value)) {
+    setLbFeedback('班级码要用 4–12 位字母、数字、下划线或短横线，例如 G23B。', 'err');
+    lbClass.focus();
+    return;
+  }
+  const classCode = normalizeClassCode(lbClass.value);
+  profile.nickname = nickname;
+  profile.classCode = classCode ?? '';
+  saveProfile(profile);
+  lbNickname.value = nickname;
+  lbClass.value = profile.classCode;
+  const dateKey = result.dayId.replace(/^daily-/, '');
+  audio.unlock();
+  audio.click();
+  lbSubmitting = true;
+  lbSubmit.disabled = true;
+  lbSubmit.textContent = '上榜中…';
+  setLbFeedback('正在把这一勺端上榜单…', '');
+  const token = ++lbSubmitToken;
+  try {
+    const response = await submitDailyScore({
+      dateKey,
+      playerId: profile.playerId,
+      nickname,
+      classCode,
+      score: result.score,
+      grade: result.grade,
+      maxCombo: result.maxCombo,
+      tremorIndex: result.tremorIndex,
+      perfectCount: result.perfectCount,
+      servedCount: result.servedCount,
+    });
+    if (token !== lbSubmitToken || currentResult !== result) return;
+    let message = response.improved
+      ? `已上榜！今日榜第 ${response.rank} 名 / 共 ${response.total} 人`
+      : `今天已上榜，保留最高分 ${response.best_score}；现在第 ${response.rank} 名 / 共 ${response.total} 人`;
+    if (classCode && response.class_rank) {
+      message += ` · 班级榜第 ${response.class_rank} 名 / 共 ${response.class_total} 人`;
+    }
+    setLbFeedback(message, 'ok');
+    lbSubmit.textContent = '已上榜 ✓';
+    lbSubmit.disabled = true;
+    audio.toggle(true);
+  } catch (error) {
+    if (token !== lbSubmitToken || currentResult !== result) return;
+    setLbFeedback(leaderboardErrorMessage(error), 'err');
+    lbSubmit.disabled = false;
+    lbSubmit.textContent = '重新上榜';
+  } finally {
+    if (token === lbSubmitToken) lbSubmitting = false;
+  }
+}
+
+function setBoardFoot(text: string): void {
+  const foot = modalRoot.querySelector<HTMLParagraphElement>('#board-foot');
+  if (foot) foot.textContent = text;
+}
+
+function renderBoardLoading(list: HTMLDivElement): void {
+  list.innerHTML = '';
+  const loading = document.createElement('div');
+  loading.className = 'board-loading';
+  loading.textContent = '正在端榜…';
+  list.appendChild(loading);
+}
+
+function renderBoardEmpty(list: HTMLDivElement, title: string, message: string): void {
+  list.innerHTML = '';
+  const empty = document.createElement('div');
+  empty.className = 'board-empty';
+  const strong = document.createElement('b');
+  strong.textContent = title;
+  const detail = document.createElement('span');
+  detail.textContent = message;
+  empty.append(strong, detail);
+  list.appendChild(empty);
+}
+
+function renderBoardRows(list: HTMLDivElement, rows: LeaderboardRow[], classCode: string | null): void {
+  list.innerHTML = '';
+  if (rows.length === 0) {
+    renderBoardEmpty(
+      list,
+      classCode ? '这个班还没人上榜' : '今天还没人上榜',
+      classCode ? '确认班级码，或先来一局今日一勺。' : '来当今天第一位打饭师傅吧！',
+    );
+    setBoardFoot(classCode ? `班级码 ${classCode} · 仅显示今天的成绩。` : '每天 00:00 换一锅；同一设备同一天只保留最高分。');
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (const row of rows) {
+    const item = document.createElement('div');
+    item.className = `board-row${row.is_me ? ' is-me' : ''}${row.rnk >= 1 && row.rnk <= 3 ? ` rank-${row.rnk}` : ''}`;
+    const rank = document.createElement('span');
+    rank.className = 'board-rank';
+    rank.textContent = String(row.rnk);
+    const who = document.createElement('div');
+    who.className = 'board-who';
+    const name = document.createElement('div');
+    name.className = 'board-name';
+    const nameText = document.createElement('span');
+    nameText.className = 'board-name-text';
+    nameText.textContent = row.nickname;
+    name.appendChild(nameText);
+    if (row.is_me) {
+      const me = document.createElement('span');
+      me.className = 'board-me-tag';
+      me.textContent = '我';
+      name.appendChild(me);
+    }
+    const meta = document.createElement('span');
+    meta.className = 'board-meta';
+    meta.textContent = `连击 ×${row.max_combo} · 抖勺 ${row.tremor_index} · 完美 ${row.perfect_count} 勺`;
+    who.append(name, meta);
+    const grade = document.createElement('span');
+    grade.className = `board-grade g-${row.grade}`;
+    grade.textContent = row.grade;
+    grade.setAttribute('aria-label', `评级 ${row.grade}`);
+    const score = document.createElement('span');
+    score.className = 'board-score';
+    score.textContent = String(row.score);
+    item.append(rank, who, grade, score);
+    fragment.appendChild(item);
+  }
+  list.appendChild(fragment);
+  setBoardFoot(
+    classCode
+      ? `班级码 ${classCode} · ${rows.length} 位同学上榜 · 只统计今天`
+      : `今日榜 · 显示前 ${rows.length} 位 · 每天 00:00 换一锅`,
+  );
+}
+
+async function loadBoard(): Promise<void> {
+  if (!boardModal) return;
+  const context = boardModal;
+  const list = modalRoot.querySelector<HTMLDivElement>('#board-list');
+  if (!list) return;
+  context.controller?.abort();
+  const requestId = ++context.requestId;
+  let classCode: string | null = null;
+  if (context.tab === 'class') {
+    const input = modalRoot.querySelector<HTMLInputElement>('#board-class-input');
+    const raw = input?.value ?? '';
+    if (!raw.trim()) {
+      renderBoardEmpty(list, '输入班级码', '和同学约同一个班级码，就能看到你们班今天的一勺排名。');
+      setBoardFoot('班级码由同学之间约定，不区分大小写。');
+      return;
+    }
+    if (!isValidClassCode(raw.trim())) {
+      input?.setAttribute('aria-invalid', 'true');
+      renderBoardEmpty(list, '班级码格式不对', '用 4–12 位字母、数字、下划线或短横线，例如 G23B。');
+      setBoardFoot('班级码由同学之间约定，不区分大小写。');
+      return;
+    }
+    input?.removeAttribute('aria-invalid');
+    classCode = normalizeClassCode(raw.trim());
+    if (input && classCode) input.value = classCode;
+    if (classCode !== profile.classCode) {
+      profile.classCode = classCode ?? '';
+      saveProfile(profile);
+      lbClass.value = profile.classCode;
+    }
+  }
+  renderBoardLoading(list);
+  setBoardFoot('正在端榜…');
+  const controller = new AbortController();
+  context.controller = controller;
+  try {
+    const rows = await fetchDailyLeaderboard(
+      { dateKey: context.dateKey, classCode, viewerId: profile.playerId, limit: 30 },
+      controller.signal,
+    );
+    if (boardModal !== context || context.requestId !== requestId) return;
+    renderBoardRows(list, rows, classCode);
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name === 'AbortError') return;
+    if (boardModal !== context || context.requestId !== requestId) return;
+    renderBoardEmpty(list, '榜单没端上来', leaderboardErrorMessage(error));
+    setBoardFoot('检查网络后再试一次；你的本机成绩不会丢。');
+  }
+}
+
+function setBoardTab(tab: BoardTab): void {
+  if (!boardModal) return;
+  boardModal.tab = tab;
+  modalRoot.querySelectorAll<HTMLButtonElement>('[data-board-tab]').forEach((button) => {
+    button.setAttribute('aria-selected', String(button.dataset.boardTab === tab));
+  });
+  const classRow = modalRoot.querySelector<HTMLDivElement>('#board-class-row');
+  if (classRow) classRow.hidden = tab !== 'class';
+  if (tab === 'class') {
+    const input = modalRoot.querySelector<HTMLInputElement>('#board-class-input');
+    if (input && !input.value) input.value = profile.classCode;
+  }
+  void loadBoard();
+}
+
+function openBoardModal(initialTab: BoardTab = 'today', dateKeyArg?: string): void {
+  if (boardModal?.controller) boardModal.controller.abort();
+  const dateKey = dateKeyArg ?? localDateKey(new Date());
+  const label = dateKeyLabel(dateKey);
+  const savedCode = escapeHtml(profile.classCode);
+  openModal(
+    `<div class="modal-card board-modal">
+      <button class="modal-close" type="button" data-close-modal aria-label="关闭榜单">×</button>
+      <h2 class="modal-title">今日英雄榜</h2>
+      <p class="board-date">${escapeHtml(label)} · 每天一锅，同一天大家舀的是同一锅饭</p>
+      <div class="board-tabs" role="tablist" aria-label="榜单类型">
+        <button class="board-tab" type="button" role="tab" data-board-tab="today" aria-selected="true">今日榜</button>
+        <button class="board-tab" type="button" role="tab" data-board-tab="class" aria-selected="false">班级榜</button>
+      </div>
+      <div id="board-class-row" class="board-class-row" hidden>
+        <input id="board-class-input" class="lb-input" type="text" maxlength="12" placeholder="输入班级码，如 G23B" aria-label="班级码" value="${savedCode}" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <button id="board-class-go" class="btn btn-cream" type="button">看班级榜</button>
+      </div>
+      <div id="board-list" class="board-list" aria-live="polite"><div class="board-loading">正在端榜…</div></div>
+      <p id="board-foot" class="board-foot">昵称与成绩由本机提交，仅供娱乐；请勿填写真实姓名。</p>
+    </div>`,
+    '今日榜与班级榜',
+  );
+  boardModal = { tab: initialTab, dateKey, requestId: 0, controller: null };
+  modalRoot.querySelectorAll<HTMLButtonElement>('[data-board-tab]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!boardModal) return;
+      audio.click();
+      const tab = button.dataset.boardTab === 'class' ? 'class' : 'today';
+      if (tab === boardModal.tab) {
+        void loadBoard();
+        return;
+      }
+      setBoardTab(tab);
+    });
+  });
+  const classInput = modalRoot.querySelector<HTMLInputElement>('#board-class-input');
+  classInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      audio.click();
+      void loadBoard();
+    }
+  });
+  classInput?.addEventListener('blur', () => {
+    if (classInput) classInput.value = classInput.value.trim().toUpperCase();
+  });
+  modalRoot.querySelector<HTMLButtonElement>('#board-class-go')?.addEventListener('click', () => {
+    audio.click();
+    void loadBoard();
+  });
+  setBoardTab(initialTab);
 }
 
 function handleResultPrimary(): void {
@@ -738,6 +1083,8 @@ function openModal(innerHtml: string, label: string): void {
 
 function closeModal(): void {
   if (modalRoot.hidden) return;
+  if (boardModal?.controller) boardModal.controller.abort();
+  boardModal = null;
   modalRoot.hidden = true;
   modalRoot.innerHTML = '';
   modalRoot.removeAttribute('role');
@@ -823,7 +1170,7 @@ function openSettings(): void {
         <button id="set-help" class="btn btn-cream btn-wide" type="button" style="min-height: 43px; font-family: var(--display); font-size: 18px">怎么打饭？</button>
       </div>
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
-      <p class="credits">《一勺定音》v1.2 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无账号 · 无上传 · 无广告</p>
+      <p class="credits">《一勺定音》v1.3 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
     '设置',
   );
@@ -1068,6 +1415,11 @@ canvas.addEventListener('pointercancel', onCanvasPointerCancel);
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 menuSound.addEventListener('click', toggleSound);
+menuBoard.addEventListener('click', () => {
+  audio.unlock();
+  audio.click();
+  openBoardModal('today');
+});
 menuSettings.addEventListener('click', () => {
   audio.unlock();
   audio.click();
@@ -1131,6 +1483,30 @@ resultShare.addEventListener('click', () => void handleShareClick());
 resultHome.addEventListener('click', () => {
   audio.back();
   goHome();
+});
+resultBoardOpen.addEventListener('click', () => {
+  audio.click();
+  const dateKey = currentResult?.mode === 'daily' ? currentResult.dayId.replace(/^daily-/, '') : undefined;
+  openBoardModal('today', dateKey);
+});
+lbSubmit.addEventListener('click', () => void handleResultBoardSubmit());
+for (const input of [lbNickname, lbClass]) {
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void handleResultBoardSubmit();
+  });
+  input.addEventListener('input', () => {
+    if (lbSubmitting) return;
+    if (lbSubmit.disabled && lbSubmit.textContent === '已上榜 ✓') {
+      lbSubmit.disabled = false;
+      lbSubmit.textContent = '更新上榜';
+      setLbFeedback('改好昵称或班级码后，点“更新上榜”同步到榜单。', '');
+    }
+  });
+}
+lbClass.addEventListener('blur', () => {
+  lbClass.value = lbClass.value.trim().toUpperCase();
 });
 
 endingAgain.addEventListener('click', () => {

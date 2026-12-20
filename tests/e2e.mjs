@@ -92,7 +92,19 @@ async function serveOnceMouse(page) {
     await page.mouse.move(pot.x + (plate.x - pot.x) * t, pot.y + (plate.y - pot.y) * t);
     await sleep(page, 26);
   }
-  await sleep(page, 120);
+  // v1.2 的汤汁惯性：到盘心后按玩法要求“等它停稳再松手”。
+  // 只死等 120ms 有时会正好撞上晃动回摆的相位；等到 swayMag 收敛后再放，既更像认真玩家，也避免偶发 good。
+  await page
+    .waitForFunction(
+      () => {
+        const s = window.__YISHAO__?.getState().session;
+        return Boolean(s && s.swayMag < 2.2);
+      },
+      null,
+      { polling: 'raf', timeout: 1200 },
+    )
+    .catch(() => {});
+  await sleep(page, 40);
   await page.mouse.up();
   await page.waitForFunction(
     () => {
@@ -572,7 +584,159 @@ try {
   });
 
   // =======================================================================
-  // 4. 触屏输入：DPR 2、isMobile + hasTouch、CDP 真实触摸滑动
+  // 4. 今日榜 / 班级榜：用 mock RPC 跑通完整 UI，避免污染线上榜单
+  // =======================================================================
+  await runTest('今日榜与班级榜：榜单弹窗、班级码筛选、今日一勺上榜与错误提示', async () => {
+    const errors = [];
+    const calls = [];
+    let submitted = null;
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    trackErrors(page, errors);
+    const globalRows = [
+      { rnk: 1, nickname: '干饭小勺42', score: 1580, grade: 'S', max_combo: 9, tremor_index: 86, perfect_count: 6, is_me: false },
+      { rnk: 2, nickname: '手稳的番茄', score: 1234, grade: 'A', max_combo: 8, tremor_index: 60, perfect_count: 4, is_me: true },
+      { rnk: 3, nickname: '米粒师傅', score: 900, grade: 'B', max_combo: 5, tremor_index: 50, perfect_count: 2, is_me: false },
+    ];
+    const classRows = [
+      { rnk: 1, nickname: '番茄炒蛋侠', score: 1430, grade: 'S', max_combo: 8, tremor_index: 68, perfect_count: 6, is_me: false },
+      { rnk: 2, nickname: '手稳的番茄', score: 1234, grade: 'A', max_combo: 8, tremor_index: 60, perfect_count: 4, is_me: true },
+    ];
+    await page.route('**/rest/v1/rpc/**', async (route) => {
+      const request = route.request();
+      const fn = request.url().split('/').pop();
+      const body = request.postDataJSON();
+      calls.push({ fn, body });
+      if (fn === 'get_daily_leaderboard') {
+        const rows = body.p_class_code === 'G23B' ? classRows : globalRows;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        return;
+      }
+      if (fn === 'submit_daily_score') {
+        submitted = body;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            improved: true,
+            best_score: body.p_score,
+            best_grade: body.p_grade,
+            rank: 2,
+            total: 9,
+            class_rank: 1,
+            class_total: 3,
+          }),
+        });
+        return;
+      }
+      await route.abort();
+    });
+    await openGame(page);
+
+    // 主菜单的奖杯按钮：今日榜默认加载、显示“我”的高亮、榜单信息完整
+    await page.locator('#menu-board').click();
+    await page.waitForSelector('.board-row');
+    assert.equal(await page.locator('.board-row').count(), 3);
+    assert.equal(await page.locator('.board-row.is-me').count(), 1);
+    let text = await page.locator('.board-modal').innerText();
+    assert.match(text, /今日英雄榜/);
+    assert.match(text, /干饭小勺42/);
+    assert.match(text, /1580/);
+    assert.match(text, /连击 ×9 · 抖勺 86 · 完美 6 勺/);
+    const firstBoardCall = calls.filter((call) => call.fn === 'get_daily_leaderboard').at(-1);
+    assert.equal(firstBoardCall.body.p_class_code, null);
+    assert.equal(firstBoardCall.body.p_limit, 30);
+    const profileBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('yishao.profile.v1')));
+    assert.match(profileBefore.playerId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    assert.equal(firstBoardCall.body.p_viewer, profileBefore.playerId);
+    await page.screenshot({ path: path.join(OUT, 'final-board.png') });
+
+    // 切到班级榜：先验证非法班级码，再输入真实班级码，只加载这个班
+    await page.locator('[data-board-tab="class"]').click();
+    await page.waitForSelector('#board-class-row:not([hidden])');
+    await page.locator('#board-class-input').fill('g2');
+    await page.locator('#board-class-go').click();
+    await page.waitForFunction(() => document.querySelector('#board-list .board-empty')?.textContent?.includes('班级码格式不对'));
+    await page.locator('#board-class-input').fill('g23b');
+    await page.locator('#board-class-go').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.board-row')].some((el) => el.textContent?.includes('番茄炒蛋侠')));
+    const classCall = calls.filter((call) => call.fn === 'get_daily_leaderboard').at(-1);
+    assert.equal(classCall.body.p_class_code, 'G23B');
+    text = await page.locator('.board-modal').innerText();
+    assert.match(text, /番茄炒蛋侠/);
+    assert.match(text, /班级码 G23B · 2 位同学上榜/);
+    await page.screenshot({ path: path.join(OUT, 'final-board-class.png') });
+    await page.locator('.modal-close').click();
+    await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
+
+    // 打完今日一勺 8 单，在结算页提交成绩
+    await page.locator('#daily-btn').click();
+    await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'briefing');
+    await page.locator('#briefing-start').click();
+    await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'playing', null, { polling: 'raf' });
+    for (let i = 0; i < 8; i += 1) {
+      await servePerfectMouse(page, `今日榜第 ${i + 1} 位`);
+    }
+    await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'result');
+    await sleep(page, 650);
+    assert.equal(await page.locator('#result-board').isVisible(), true, '今日一勺结算应显示上榜表单');
+    assert.match(await page.locator('#result-board-title').textContent(), /· 每天一锅/);
+    const boardBox = await page.locator('#result-board').boundingBox();
+    assert.ok(boardBox && boardBox.y + boardBox.height < 844, '390×844 下上榜表单不应被屏幕裁掉');
+
+    // 非法班级码在客户端拦住，不发请求，也不清空昵称
+    await page.locator('#lb-nickname').fill('手稳的番茄');
+    await page.locator('#lb-class').fill('x');
+    await page.locator('#lb-submit').click();
+    await page.waitForFunction(() => document.querySelector('#lb-feedback')?.classList.contains('err'));
+    assert.match(await page.locator('#lb-feedback').textContent(), /4–12 位/);
+    assert.equal(submitted, null, '客户端校验失败时不应提交到 Supabase');
+
+    // 合法提交：昵称/班级码归一化、payload 字段正确、反馈含今日榜与班级榜名次
+    await page.locator('#lb-class').fill('g23b');
+    await page.locator('#lb-submit').click();
+    await page.waitForFunction(() => document.querySelector('#lb-feedback')?.classList.contains('ok'), null, { timeout: 10000 });
+    const feedback = await page.locator('#lb-feedback').textContent();
+    assert.match(feedback, /已上榜！今日榜第 2 名 \/ 共 9 人/);
+    assert.match(feedback, /班级榜第 1 名 \/ 共 3 人/);
+    assert.ok(submitted, '应当发出 submit_daily_score');
+    const todayKey = await page.evaluate(() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    });
+    assert.equal(submitted.p_date_key, todayKey);
+    assert.equal(submitted.p_nickname, '手稳的番茄');
+    assert.equal(submitted.p_class_code, 'G23B');
+    assert.equal(submitted.p_served_count, 8);
+    assert.equal(submitted.p_perfect_count, 8);
+    assert.equal(submitted.p_score, Number(await page.locator('#result-score').textContent()));
+    assert.equal(submitted.p_player_id, profileBefore.playerId, '同一设备应复用同一个匿名 player_id');
+    const profileAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yishao.profile.v1')));
+    assert.equal(profileAfter.nickname, '手稳的番茄');
+    assert.equal(profileAfter.classCode, 'G23B');
+    assert.equal(await page.locator('#lb-submit').textContent(), '已上榜 ✓');
+    assert.equal(await page.locator('#lb-submit').isDisabled(), true);
+    await page.screenshot({ path: path.join(OUT, 'final-daily-result.png') });
+
+    // 修改班级码后按钮恢复成“更新上榜”，让玩家可以把同一成绩补进另一个班
+    await page.locator('#lb-class').fill('g24c');
+    await page.waitForFunction(() => document.querySelector('#lb-submit')?.textContent === '更新上榜');
+    assert.equal(await page.locator('#lb-submit').isDisabled(), false);
+
+    // “看完整榜单”打开弹窗，并带上查看者身份高亮自己
+    await page.locator('#result-board-open').click();
+    await page.waitForSelector('.board-row');
+    assert.equal(await page.locator('.board-row.is-me').count(), 1);
+    const lastCall = calls.filter((call) => call.fn === 'get_daily_leaderboard').at(-1);
+    assert.equal(lastCall.body.p_viewer, profileBefore.playerId);
+    await page.locator('.modal-close').click();
+    await context.close();
+    assert.deepEqual(errors, []);
+  });
+
+  // =======================================================================
+  // 5. 触屏输入：DPR 2、isMobile + hasTouch、CDP 真实触摸滑动
   // =======================================================================
   await runTest('触屏：真实 touch 拖拽可以完成完美出餐，勺尖自动上移 30px 不被手指遮挡', async () => {
     const errors = [];

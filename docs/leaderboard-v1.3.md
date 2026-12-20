@@ -1,0 +1,130 @@
+# v1.3 今日榜 / 班级榜
+
+日期：2026-12-20  
+前置：v1.2 手感验证通过，玩法冻结；按用户选择进入“每日榜 / 班级榜”方向。
+
+## 玩家看到的
+
+### 主菜单奖杯
+
+菜单右上角新增 **奖杯图标**（音效、设置旁边），点开“今日英雄榜”：
+
+- **今日榜**：当天所有匿名玩家的“今日一勺”最高分排名（前 30 名），显示名次、昵称、评级、分数、最高连击、抖勺指数、完美勺数；自己的行有“我”的高亮。
+- **班级榜**：输入一个由同学之间约定的班级码（4–12 位字母/数字/下划线/短横线，如 `G23B`），只看这个班**今天**的成绩。当前实现是“今日班级榜”，不是累计榜。
+- 每日 00:00（玩家本地时间）换榜；同一天所有人“今日一勺”的订单/抖动种子相同，所以分数可直接比较。
+- 空榜、加载中、非法班级码、断网都有对应提示；没有 `player_id` 暴露在页面上。
+
+### 今日一勺的结算页
+
+完成 8 位同学的“今日一勺”后，结算页在“本局高光”和“再抖一勺”之间新增一张榜单卡：
+
+1. 自动填好昵称（首次会生成一个随机昵称，如“加餐师傅49”，可以改）和上次用的班级码；
+2. 填写昵称、**可选**班级码，点“上榜”；
+3. 成功后提示：今日榜第 X 名 / 共 Y 人；填了班级码还会提示班级榜名次；
+4. 同一设备同一天重复提交只保留最高分，但昵称和班级码可以随时改，再点“更新上榜”；
+5. 不合法的昵称/班级码在本地就拦住，不发请求；网络失败不会影响本地成绩与主线进度。
+
+“看完整榜单 →”会直接打开当前日期/当前班级的完整弹窗。
+
+## 数据流
+
+```text
+GameSession 结算 RunResult (score/grade/maxCombo/tremorIndex/perfectCount/servedCount)
+        │
+        ▼
+main.ts  handleResultBoardSubmit()
+        │  normalizeNickname / normalizeClassCode 本地校验
+        ▼
+src/leaderboard.ts  submitDailyScore() ──POST──►  Supabase RPC submit_daily_score
+        │                                          │
+        │                                          ├─ 参数范围 / 班级码 / 日期 ±1 天校验
+        │                                          ├─ 同 player_id+date 只保留最高分
+        │                                          └─ 计算今日榜名次、班级榜名次
+        │
+        ▼
+结算页反馈：已上榜 + 名次；profile 写回 localStorage
+
+菜单奖杯 → openBoardModal()
+        │
+        ▼
+fetchDailyLeaderboard({dateKey, classCode, viewerId, limit:30})
+        └──POST──► Supabase RPC get_daily_leaderboard
+```
+
+- 匿名身份：`localStorage['yishao.profile.v1'] = { playerId, nickname, classCode }`。`playerId` 是首次加载时生成的 UUID；榜单接口只返回 `is_me`，不返回它。
+- 公开配置：`src/leaderboard-config.ts` 里是 Project URL 和 publishable key，可以安全地打包进前端；权限由 RLS + RPC 限制。
+- 数据库：`supabase/schema.sql`；完整配置/清理步骤见 [leaderboard-setup.md](leaderboard-setup.md)。
+
+## 接口约定
+
+### `submit_daily_score`
+
+参数（全部由 PostgREST 按名字传入）：
+`p_date_key date, p_player_id uuid, p_nickname text, p_class_code text, p_score int, p_grade text, p_max_combo int, p_tremor_index int, p_perfect_count int, p_served_count int`
+
+返回：
+
+```json
+{
+  "ok": true,
+  "improved": true,
+  "best_score": 1012,
+  "best_grade": "S",
+  "rank": 2,
+  "total": 2,
+  "class_rank": 2,
+  "class_total": 2
+}
+```
+
+`improved=false` 表示今天已有一份不低于本次的成绩：保留原最高分，只更新昵称/班级码，名次仍返回当前最高分的名次。
+
+### `get_daily_leaderboard`
+
+参数：`p_date_key date, p_class_code text, p_limit int (1–100), p_viewer uuid`
+
+返回数组，每行：
+
+```json
+{
+  "rnk": 1,
+  "nickname": "干饭小勺42",
+  "score": 1580,
+  "grade": "S",
+  "max_combo": 9,
+  "tremor_index": 86,
+  "perfect_count": 6,
+  "is_me": false
+}
+```
+
+并列分数按 `updated_at` 先到先得；显示前 30 名。
+
+## 防作弊边界（诚实说明）
+
+- 已做：服务端校验分数 0–3000、评级 ∈ {S,A,B,C}、统计范围、`perfect_count ≤ served_count`、昵称/班级码长度与格式、日期在服务器前后 1 天内；表不开放直接读写；`player_id` 不出现在公开返回值。
+- 没做：账号登录、设备指纹、请求限流、输入轨迹复验。懂开发者工具的人仍然可以伪造一条分数后调用 RPC；班级码也只是“约定俗成”的共享口令，不是私密房间。**这是一个同学之间图一乐的榜单，不是正式比赛系统。**
+- 后续如果要更严肃：在 `submit_daily_score` 里加输入事件日志哈希/重放校验、按 IP/设备限流、加班级管理员或邀请码；或者迁到带匿名登录与 Row Level Security 的正式架构。
+
+## 验证记录
+
+- **单元测试**：`src/leaderboard.test.ts` 新增 8 条，覆盖匿名 UUID、昵称/班级码归一化、本地资料损坏恢复、RPC 参数与公开 key 请求头、班级码错误翻译、断网错误。合计 **76 条**通过。
+- **端到端**：`tests/e2e.mjs` 新增“今日榜与班级榜”一组，使用 Playwright 拦截 RPC：
+  - 主菜单奖杯 → 今日榜加载 → “我”的高亮 → 指标文案；
+  - 切班级榜 → 非法班级码被拦 → `G23B` 只加载该班；
+  - 今日一勺 8 单完美 → 结算页上榜表单 → 客户端拦非法班级码 → 合法提交；
+  - 断言 payload 的日期、昵称、班级码、分数、8/8 完美、匿名 `player_id` 与 localStorage 一致；
+  - 成功后按钮变“已上榜 ✓”，改班级码变“更新上榜”；“看完整榜单”带 viewer 高亮自己。
+  - 合计 **6 组** E2E 通过；该组不访问线上 Supabase。
+- **线上实测**（本地预览 + 真实 Supabase + 真浏览器）：
+  - 用 8 单完美打了一局，提交 `榜单测试员 / E2ETEST / 1012 分`，返回 `今日榜第 2 名 / 共 2 人 · 班级榜第 2 名 / 共 2 人`；
+  - 今日榜与班级榜弹窗都读到该记录并用“我”高亮；
+  - 随后在 Supabase SQL Editor 里删除了 `class_code = 'E2ETEST'` 的两条测试数据并验证 `remaining = 0`。
+
+## 后续可做（按性价比）
+
+1. **周榜 / 月榜**：现在只按单日；把 `get_daily_leaderboard` 扩展为日期范围窗口即可，前端加“今日/本周”切换。
+2. **班级码入口更显眼**：首次使用引导“和同学约定同一个班级码”，或在班级码旁一键复制挑战文案。
+3. **成绩卡带排名**：分享图加上“今日榜第 X 名”，传播性更好。
+4. **输入验证与限流**：在信任度提升后再做，不阻碍同学间娱乐使用。
+5. **管理端**：一个只读的 SQL 清理脚本已够当前规模；不要把删除权限做成公开 RPC。

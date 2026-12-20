@@ -81,6 +81,9 @@
                 <span class="brand-name">一勺定音</span>
               </div>
               <div class="menu-tools">
+                <button id="menu-board" class="icon-btn" type="button" aria-label="今日榜与班级榜" title="今日榜 / 班级榜">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h8v3.2a4 4 0 0 1-8 0V4.5Z" /><path d="M8 6H5.2v1.2A3.3 3.3 0 0 0 8.4 10.5M16 6h2.8v1.2a3.3 3.3 0 0 1-3.2 3.3M12 11.7v4.1M9 19.5h6M9.4 15.8h5.2l.7 3.7H8.7l.7-3.7Z" /></svg>
+                </button>
                 <button id="menu-sound" class="icon-btn" type="button" aria-label="音效已开启" title="音效开关"></button>
                 <button id="menu-settings" class="icon-btn" type="button" aria-label="设置" title="设置">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm8.1 4.7v-1.8l-2-.5a6.4 6.4 0 0 0-.7-1.7l1-1.8-1.3-1.3-1.8 1a6.4 6.4 0 0 0-1.7-.7l-.5-2h-1.8l-.5 2a6.4 6.4 0 0 0-1.7.7l-1.8-1-1.3 1.3 1 1.8a6.4 6.4 0 0 0-.7 1.7l-2 .5v1.8l2 .5c.1.6.4 1.2.7 1.7l-1 1.8 1.3 1.3 1.8-1c.5.3 1.1.6 1.7.7l.5 2h1.8l.5-2c.6-.1 1.2-.4 1.7-.7l1.8 1 1.3-1.3-1-1.8c.3-.5.6-1.1.7-1.7l2-.5Z" /></svg>
@@ -340,6 +343,20 @@
                 </div>
                 <canvas id="trace-canvas" width="660" height="180" aria-hidden="true"></canvas>
                 <p id="highlight-note" class="highlight-note">分量刚刚好，稳稳落进餐盘。</p>
+              </div>
+
+              <div id="result-board" class="result-board" hidden>
+                <div class="result-board-head">
+                  <span class="board-badge">今日榜</span>
+                  <span id="result-board-title" class="result-board-title">12月20日 · 每天一锅</span>
+                  <button id="result-board-open" class="board-link" type="button">看完整榜单 →</button>
+                </div>
+                <div class="result-board-row">
+                  <input id="lb-nickname" class="lb-input lb-nickname" type="text" maxlength="12" placeholder="昵称（1–12字）" aria-label="榜单昵称，1到12个字" autocomplete="off" spellcheck="false" />
+                  <input id="lb-class" class="lb-input lb-class" type="text" maxlength="12" placeholder="班级码（选填）" aria-label="班级码，选填，4到12位字母数字下划线短横线" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                  <button id="lb-submit" class="btn btn-yellow lb-submit" type="button">上榜</button>
+                </div>
+                <p id="lb-feedback" class="lb-feedback" role="status" aria-live="polite">上榜会公开昵称、班级码与成绩，请勿填真实姓名；班级码和同学约同一个。</p>
               </div>
 
               <div class="result-actions">
