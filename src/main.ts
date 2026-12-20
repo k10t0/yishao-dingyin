@@ -47,6 +47,7 @@ import {
   type LeaderboardRow,
   type PlayerProfile,
 } from './leaderboard';
+import { SUPPORT_CONFIG, safeSupportUrl, supportEnabled } from './support';
 
 // ---------------------------------------------------------------------------
 // DOM 快捷引用
@@ -81,6 +82,7 @@ const screenEnding = $id<HTMLElement>('screen-ending');
 
 const menuSound = $id<HTMLButtonElement>('menu-sound');
 const menuBoard = $id<HTMLButtonElement>('menu-board');
+const menuSupport = $id<HTMLButtonElement>('menu-support');
 const menuSettings = $id<HTMLButtonElement>('menu-settings');
 const startBtn = $id<HTMLButtonElement>('start-btn');
 const startLabel = $id<HTMLSpanElement>('start-label');
@@ -1141,6 +1143,39 @@ function openHelp(): void {
   );
 }
 
+function openSupportModal(): void {
+  const qr = SUPPORT_CONFIG.wechatQrImage.trim();
+  const afdian = safeSupportUrl(SUPPORT_CONFIG.afdianUrl);
+  if (!qr && !afdian) return;
+  const channels: string[] = [];
+  if (qr) {
+    channels.push(`<div class="tip-qr-wrap">
+      <img class="tip-qr" src="${escapeHtml(qr)}" alt="微信赞赏码" width="196" height="196" />
+      <p class="tip-qr-cap">微信扫一扫 / 长按识别 · 赞赏码</p>
+    </div>`);
+  }
+  if (afdian) {
+    channels.push(`<a class="btn btn-yellow btn-wide tip-afdian" href="${escapeHtml(afdian)}" target="_blank" rel="noopener noreferrer">去爱发电请一杯豆浆 <span aria-hidden="true">↗</span></a>`);
+  }
+  openModal(
+    `<div class="modal-card tip-modal">
+      <button class="modal-close" type="button" data-close-modal aria-label="关闭打赏">×</button>
+      <div class="tip-head">
+        <span class="tip-mark" aria-hidden="true">♥</span>
+        <h2 class="modal-title tip-title">请作者喝杯豆浆</h2>
+      </div>
+      <p class="modal-sub tip-sub">《一勺定音》免费、无广告、无内购。如果它让你笑了，可以自愿请作者喝杯豆浆。</p>
+      <div class="tip-rule"><span aria-hidden="true">✦</span><span><b>打赏不解锁任何内容</b>，也不会影响主线或榜单成绩。</span></div>
+      ${channels.join('')}
+      <p class="tip-note">未成年人请先征得家长同意，量力而行，不用攀比。<br />每一杯豆浆都会变成下一道菜或下一勺汤。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-cream btn-wide tip-close" data-close-modal>先不破费，回去打饭</button>
+      </div>
+    </div>`,
+    '请作者喝杯豆浆',
+  );
+}
+
 function openSettings(): void {
   const s = save.settings;
   const segButtons = (['easy', 'standard', 'challenge'] as TremorMode[])
@@ -1173,7 +1208,7 @@ function openSettings(): void {
         <button id="set-help" class="btn btn-cream btn-wide" type="button" style="min-height: 43px; font-family: var(--display); font-size: 18px">怎么打饭？</button>
       </div>
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
-      <p class="credits">《一勺定音》v1.3.1 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
+      <p class="credits">《一勺定音》v1.4.0 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
     '设置',
   );
@@ -1418,6 +1453,11 @@ canvas.addEventListener('pointercancel', onCanvasPointerCancel);
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 menuSound.addEventListener('click', toggleSound);
+menuSupport.addEventListener('click', () => {
+  audio.unlock();
+  audio.click();
+  openSupportModal();
+});
 menuBoard.addEventListener('click', () => {
   audio.unlock();
   audio.click();
@@ -1604,6 +1644,7 @@ function frame(now: number): void {
 
 updateStageScale();
 applySettingsToUi();
+show(menuSupport, supportEnabled());
 refreshMenu();
 setScreen('menu');
 lastFrame = performance.now();
