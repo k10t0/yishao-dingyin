@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF1D8" />
+    <meta
+      name="description"
+      content="《一勺定音》是一场关于手抖、稳准和午餐尊严的竖屏网页小游戏。手可以抖，饭不能洒。"
+    />
+    <meta property="og:title" content="一勺定音 · 手可以抖，饭不能洒" />
+    <meta property="og:description" content="来当一天打饭师傅，在午高峰前稳住你的手。课间 60 秒，挑战你的第一勺。" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>一勺定音 · 手可以抖，饭不能洒</title>
+    <script type="module" crossorigin src="./assets/index-D460MP8F.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-nt-xS6VZ.css">
+  </head>
+  <body>
+    <div id="app">
+      <div class="ambient ambient-a" aria-hidden="true"></div>
+      <div class="ambient ambient-b" aria-hidden="true"></div>
+
+      <aside class="desktop-side desktop-left" aria-hidden="true">
+        <p class="side-kicker"><span></span> 食堂窗口 · 手抖挑战</p>
+        <h2 class="side-title">手可以抖，<br /><em>饭不能洒。</em></h2>
+        <p class="side-copy">
+          你是一名刚上岗的打饭师傅。<br />
+          面对午高峰、滑溜溜的麻婆豆腐，<br />
+          和一双不太听话的手——<br />
+          稳住，这一勺是你的了。
+        </p>
+        <div class="side-steps">
+          <div class="side-step"><b>01</b><span>按住菜盆，舀到黄金区</span></div>
+          <div class="side-step"><b>02</b><span>慢慢拖向餐盘，太快会洒</span></div>
+          <div class="side-step"><b>03</b><span>松手，一勺定音</span></div>
+        </div>
+        <p class="side-footnote">一勺一饭，都不容易。</p>
+      </aside>
+
+      <div class="viewport">
+        <main id="stage" class="stage" data-screen="menu">
+          <canvas
+            id="game-canvas"
+            width="390"
+            height="844"
+            role="img"
+            aria-label="食堂窗口：菜盆在左下方，餐盘在右下方，你正用汤勺给面前的同学打饭。"
+          ></canvas>
+
+          <!-- ============================== 游戏 HUD ============================== -->
+          <header id="hud" class="hud" hidden>
+            <div class="hud-top">
+              <div class="hud-left">
+                <button id="pause-btn" class="icon-btn hud-pause" type="button" aria-label="暂停游戏" title="暂停游戏">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.4" y="5" width="4" height="14" rx="1.5" /><rect x="13.6" y="5" width="4" height="14" rx="1.5" /></svg>
+                </button>
+                <div class="hud-day">
+                  <span id="hud-weekday">周一</span><i>·</i><span id="hud-title">实习窗口</span>
+                </div>
+              </div>
+              <div class="hud-score-wrap">
+                <span id="hud-score-label" class="hud-score-label">本日得分</span>
+                <strong id="hud-score" class="hud-score">0</strong>
+              </div>
+            </div>
+            <div class="hud-sub">
+              <div id="hud-pips" class="hud-pips" aria-label="出餐进度"></div>
+              <div id="combo-chip" class="combo-chip" hidden>连击 <span id="combo-mult">×1.1</span></div>
+            </div>
+          </header>
+
+          <div id="hint-bar" class="hint-bar" hidden>
+            <span class="hint-dot" aria-hidden="true"></span>
+            <span id="hint-text">按住菜盆舀饭</span>
+          </div>
+
+          <!-- ============================== 主菜单 ============================== -->
+          <section id="screen-menu" class="screen menu-screen" aria-label="主菜单">
+            <header class="menu-top">
+              <div class="brand-mini">
+                <span class="brand-seal" aria-hidden="true">勺</span>
+                <span class="brand-name">一勺定音</span>
+              </div>
+              <div class="menu-tools">
+                <button id="menu-sound" class="icon-btn" type="button" aria-label="音效已开启" title="音效开关"></button>
+                <button id="menu-settings" class="icon-btn" type="button" aria-label="设置" title="设置">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm8.1 4.7v-1.8l-2-.5a6.4 6.4 0 0 0-.7-1.7l1-1.8-1.3-1.3-1.8 1a6.4 6.4 0 0 0-1.7-.7l-.5-2h-1.8l-.5 2a6.4 6.4 0 0 0-1.7.7l-1.8-1-1.3 1.3 1 1.8a6.4 6.4 0 0 0-.7 1.7l-2 .5v1.8l2 .5c.1.6.4 1.2.7 1.7l-1 1.8 1.3 1.3 1.8-1c.5.3 1.1.6 1.7.7l.5 2h1.8l.5-2c.6-.1 1.2-.4 1.7-.7l1.8 1 1.3-1.3-1-1.8c.3-.5.6-1.1.7-1.7l2-.5Z" /></svg>
+                </button>
+              </div>
+            </header>
+
+            <div class="hero">
+              <p class="hero-kicker"><span class="kicker-spark" aria-hidden="true">✦</span> 食堂窗口 · 手抖挑战 <span class="kicker-spark" aria-hidden="true">✦</span></p>
+              <h1 class="hero-title" aria-label="一勺定音"><span class="title-ink">一勺</span><span class="title-red">定音</span></h1>
+              <p class="hero-tagline">手可以抖，饭不能洒。</p>
+            </div>
+
+            <div class="hero-art" aria-hidden="true">
+              <svg viewBox="0 0 340 262" class="hero-svg" role="presentation">
+                <defs>
+                  <linearGradient id="heroPanel" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#438F87" />
+                    <stop offset="0.58" stop-color="#2C7472" />
+                    <stop offset="1" stop-color="#1E585C" />
+                  </linearGradient>
+                  <linearGradient id="heroBowl" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#FFFDF5" />
+                    <stop offset="1" stop-color="#FFE7BE" />
+                  </linearGradient>
+                  <linearGradient id="heroMetal" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#F4FBFA" />
+                    <stop offset="0.5" stop-color="#C8DEE0" />
+                    <stop offset="1" stop-color="#8CAFB4" />
+                  </linearGradient>
+                  <clipPath id="heroBowlClip">
+                    <path d="M62 150 C62 197 91 221 143 221 C195 221 224 197 224 150 Q180 162 143 154 Q106 162 62 150Z" />
+                  </clipPath>
+                </defs>
+                <!-- 面板 & 硬阴影 -->
+                <rect x="21" y="19" width="308" height="228" rx="38" fill="#8B5628" opacity=".24" />
+                <rect x="16" y="12" width="308" height="228" rx="38" fill="url(#heroPanel)" stroke="#2F2A26" stroke-width="4.6" />
+                <circle cx="278" cy="52" r="54" fill="rgba(255,255,255,.065)" />
+                <circle cx="44" cy="208" r="42" fill="rgba(255,255,255,.055)" />
+                <g fill="#FFE4A8" opacity=".35">
+                  <circle cx="52" cy="46" r="2.4" /><circle cx="264" cy="198" r="2.2" /><circle cx="300" cy="150" r="1.8" />
+                  <circle cx="72" cy="92" r="1.8" /><circle cx="44" cy="158" r="2" /><circle cx="230" cy="46" r="1.6" />
+                </g>
+                <!-- 餐台线 -->
+                <path d="M32 211 Q168 238 306 207" stroke="#163F42" stroke-width="11" fill="none" stroke-linecap="round" opacity=".55" />
+                <ellipse cx="143" cy="221" rx="88" ry="13" fill="#11383C" opacity=".55" />
+
+                <!-- 蒸汽 -->
+                <g class="hero-steam hero-steam-a" fill="none" stroke="#FFF8EA" stroke-width="6" stroke-linecap="round">
+                  <path d="M108 86 C98 72 116 64 108 47" opacity=".5" />
+                  <path d="M153 78 C142 62 162 54 153 37" opacity=".4" />
+                  <path d="M192 92 C185 81 198 73 192 61" opacity=".32" />
+                </g>
+
+                <!-- 米饭 -->
+                <path d="M72 152 C76 115 103 94 142 94 C183 94 208 116 213 152 Q180 144 143 155 Q106 145 72 152Z" fill="#FFF9E9" stroke="#2F2A26" stroke-width="5" stroke-linejoin="round" />
+                <g fill="#EFDCB8" opacity=".9">
+                  <ellipse cx="113" cy="118" rx="5.2" ry="2.6" transform="rotate(-24 113 118)" />
+                  <ellipse cx="143" cy="107" rx="5" ry="2.4" transform="rotate(12 143 107)" />
+                  <ellipse cx="173" cy="117" rx="5.2" ry="2.5" transform="rotate(28 173 117)" />
+                  <ellipse cx="128" cy="135" rx="5" ry="2.5" transform="rotate(32 128 135)" />
+                  <ellipse cx="160" cy="134" rx="5.4" ry="2.5" transform="rotate(-18 160 134)" />
+                  <ellipse cx="187" cy="138" rx="4.4" ry="2.2" transform="rotate(16 187 138)" />
+                  <ellipse cx="97" cy="137" rx="4.6" ry="2.2" transform="rotate(-32 97 137)" />
+                  <ellipse cx="143" cy="124" rx="3.4" ry="1.7" transform="rotate(-8 143 124)" />
+                </g>
+
+                <!-- 碗身 -->
+                <path d="M62 150 C62 197 91 221 143 221 C195 221 224 197 224 150 Q180 162 143 154 Q106 162 62 150Z" fill="url(#heroBowl)" stroke="#2F2A26" stroke-width="5" stroke-linejoin="round" />
+                <g clip-path="url(#heroBowlClip)">
+                  <path d="M58 171 Q143 199 229 171" stroke="#E6543A" stroke-width="13" fill="none" />
+                  <path d="M36 190 Q143 230 250 190" stroke="#F3B249" stroke-width="5" fill="none" opacity=".85" />
+                </g>
+                <!-- 碗的表情 -->
+                <g fill="none" stroke="#2F2A26" stroke-width="4.4" stroke-linecap="round">
+                  <path d="M122 194 Q129 187 136 194" />
+                  <path d="M164 194 Q171 187 178 194" />
+                </g>
+                <ellipse cx="115" cy="202" rx="8" ry="4" fill="#F28D7A" opacity=".46" />
+                <ellipse cx="185" cy="202" rx="8" ry="4" fill="#F28D7A" opacity=".46" />
+                <path d="M141 203 Q150 214 159 203" fill="none" stroke="#7A3E32" stroke-width="4.4" stroke-linecap="round" />
+
+                <!-- 晃动的大勺 -->
+                <g class="hero-spoon">
+                  <path d="M216 125 L285 47" stroke="#2F2A26" stroke-width="18" stroke-linecap="round" />
+                  <path d="M216 125 L285 47" stroke="#D6E8E9" stroke-width="11" stroke-linecap="round" />
+                  <path d="M214 121 L274 52" stroke="rgba(255,255,255,.6)" stroke-width="2.5" stroke-linecap="round" />
+                  <ellipse cx="214" cy="123" rx="34" ry="23" transform="rotate(-12 214 123)" fill="url(#heroMetal)" stroke="#2F2A26" stroke-width="5" />
+                  <ellipse cx="214" cy="124" rx="26" ry="16" transform="rotate(-12 214 124)" fill="#7C9FA4" stroke="#456267" stroke-width="2.5" />
+                  <path d="M190 119 C197 104 220 98 239 111 C228 112 220 118 214 127 C208 118 200 115 190 119Z" fill="#FFF9E9" stroke="#2F2A26" stroke-width="4" stroke-linejoin="round" />
+                  <ellipse cx="209" cy="113" rx="4.6" ry="2.2" transform="rotate(-18 209 113)" fill="#EBD7B0" />
+                  <ellipse cx="224" cy="111" rx="4.4" ry="2.1" transform="rotate(15 224 111)" fill="#EBD7B0" />
+                  <g fill="none" stroke="#FFF8EA" stroke-width="4.6" stroke-linecap="round" opacity=".75">
+                    <path d="M251 121 Q261 111 263 96" />
+                    <path d="M264 132 Q279 117 282 98" />
+                    <path d="M182 110 Q175 100 177 86" opacity=".55" />
+                  </g>
+                </g>
+
+                <!-- 贴纸 1：黄金一勺 -->
+                <g transform="translate(40 45) rotate(-6)">
+                  <rect x="1" y="3" width="131" height="33" rx="10" fill="#8B5628" opacity=".28" />
+                  <rect width="131" height="33" rx="10" fill="#FFD166" stroke="#2F2A26" stroke-width="3.6" />
+                  <text x="65.5" y="23" text-anchor="middle" font-family="'ZCOOL KuaiLe','Microsoft YaHei',sans-serif" font-size="18" fill="#2F2A26">黄金一勺 +50</text>
+                </g>
+                <!-- 贴纸 2：S 评级 -->
+                <g class="hero-s" transform="translate(287 55) rotate(9)">
+                  <circle cx="2" cy="3" r="27" fill="#8B5628" opacity=".26" />
+                  <circle r="27" fill="#FFF5DF" stroke="#E6543A" stroke-width="5" />
+                  <text x="0" y="13" text-anchor="middle" font-family="'ZCOOL KuaiLe','Microsoft YaHei',sans-serif" font-size="42" fill="#E6543A">S</text>
+                </g>
+                <!-- 小气泡：稳住 -->
+                <g transform="translate(242 171) rotate(4)">
+                  <path d="M6 34 L-2 47 L22 35Z" fill="#FFF5DF" stroke="#2F2A26" stroke-width="3.4" stroke-linejoin="round" />
+                  <rect x="1" y="2" width="70" height="34" rx="14" fill="#8B5628" opacity=".24" />
+                  <rect width="70" height="34" rx="14" fill="#FFF5DF" stroke="#2F2A26" stroke-width="3.4" />
+                  <text x="35" y="24" text-anchor="middle" font-family="'ZCOOL KuaiLe','Microsoft YaHei',sans-serif" font-size="19" fill="#2F2A26">稳住！</text>
+                </g>
+                <!-- 星星 -->
+                <g fill="#FFD166">
+                  <path class="hero-spark hero-spark-a" d="M268 25 l3.2 7.3 8 .9 -6 5.1 1.8 7.9 -7-4.2 -7 4.2 1.8-7.9 -6-5.1 8-.9Z" />
+                  <path class="hero-spark hero-spark-b" d="M58 174 l2.3 5.2 5.7.6 -4.3 3.7 1.3 5.6 -5-3 -5 3 1.3-5.6 -4.3-3.7 5.7-.6Z" fill="#FFF5DF" opacity=".85" />
+                </g>
+              </svg>
+            </div>
+
+            <div class="menu-perks" aria-hidden="true">
+              <span><b>60<small>秒</small></b><em>一局</em></span>
+              <i></i>
+              <span><b>5<small>天</small></b><em>主线</em></span>
+              <i></i>
+              <span><b>S</b><em>等你来拿</em></span>
+            </div>
+
+            <div class="menu-actions">
+              <button id="start-btn" class="btn btn-primary btn-hero" type="button">
+                <span class="btn-hero-copy">
+                  <span id="start-label" class="btn-hero-title">开始打饭</span>
+                  <span id="start-sub" class="btn-hero-sub">周一 · 实习窗口</span>
+                </span>
+                <span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+
+              <div class="day-strip-wrap">
+                <div class="day-strip-head">
+                  <span>打饭师傅的一周</span>
+                  <span id="week-progress" class="week-progress">0 / 5</span>
+                </div>
+                <div id="day-strip" class="day-strip" role="group" aria-label="选择关卡"></div>
+              </div>
+
+              <div class="menu-secondary">
+                <button id="daily-btn" class="btn btn-ghost pill-btn" type="button">
+                  <span class="pill-dot" aria-hidden="true"></span>今日一勺 <span id="daily-date" class="pill-date">12月20日</span>
+                </button>
+                <button id="help-btn" class="btn btn-ghost pill-btn" type="button">怎么打饭？</button>
+              </div>
+            </div>
+
+            <footer class="menu-footer">一勺一饭，都不容易 · 记得谢谢食堂的师傅</footer>
+          </section>
+
+          <!-- ============================== 当日简报 ============================== -->
+          <section id="screen-briefing" class="screen overlay-screen briefing-screen" hidden aria-labelledby="briefing-title">
+            <article class="briefing-card">
+              <div class="ticket-head">
+                <span id="briefing-badge" class="ticket-badge">第 1 天</span>
+                <span class="ticket-dots" aria-hidden="true">• • •</span>
+                <span class="ticket-window">打饭窗口</span>
+              </div>
+              <div class="ticket-perf" aria-hidden="true"></div>
+              <p class="briefing-kicker"><span id="briefing-weekday">周一</span> · 今日菜单</p>
+              <div class="briefing-title-row">
+                <div class="dish-emblem" id="briefing-dish-dot" aria-hidden="true"><span></span><span></span><span></span></div>
+                <h2 id="briefing-title">实习窗口</h2>
+              </div>
+              <p id="briefing-blurb" class="briefing-blurb">先稳住一勺白米饭。</p>
+              <div class="briefing-meta">
+                <span><b id="briefing-count">5</b> 位同学</span><i>·</i>
+                <span id="briefing-dish">白米饭</span><i>·</i>
+                <span>抖动强度 <b id="briefing-tremor">标准</b></span>
+              </div>
+              <div class="briefing-steps" aria-label="玩法三步">
+                <div class="bstep"><span class="bstep-num">1</span><span class="bstep-icon" aria-hidden="true">按住</span><small>按住舀饭</small></div>
+                <span class="bstep-arrow" aria-hidden="true">→</span>
+                <div class="bstep"><span class="bstep-num">2</span><span class="bstep-icon" aria-hidden="true">拖稳</span><small>拖到餐盘</small></div>
+                <span class="bstep-arrow" aria-hidden="true">→</span>
+                <div class="bstep"><span class="bstep-num">3</span><span class="bstep-icon" aria-hidden="true">松手</span><small>松手定音</small></div>
+              </div>
+              <p id="briefing-tip" class="briefing-tip">第一位同学不着急，先找找手感。</p>
+              <button id="briefing-start" class="btn btn-primary btn-wide" type="button">开饭！<span aria-hidden="true">→</span></button>
+              <button id="briefing-back" class="btn btn-text" type="button">先等等，回主页</button>
+            </article>
+          </section>
+
+          <!-- ============================== 暂停 ============================== -->
+          <section id="screen-pause" class="screen overlay-screen pause-screen" hidden aria-labelledby="pause-title">
+            <article class="pause-card">
+              <div class="pause-stamp" aria-hidden="true">歇</div>
+              <p class="pause-kicker">歇口气</p>
+              <h2 id="pause-title">手可以抖，<br /><span>节奏不能乱。</span></h2>
+              <p id="pause-sub" class="pause-sub">周一 · 实习窗口</p>
+              <button id="pause-resume" class="btn btn-primary btn-wide" type="button">继续打饭 <span aria-hidden="true">→</span></button>
+              <div class="pause-grid">
+                <button id="pause-restart" class="btn btn-cream" type="button">重开这一天</button>
+                <button id="pause-settings" class="btn btn-cream" type="button">调一调</button>
+              </div>
+              <button id="pause-home" class="btn btn-text" type="button">回到主页</button>
+            </article>
+          </section>
+
+          <!-- ============================== 结算 ============================== -->
+          <section id="screen-result" class="screen result-screen" hidden aria-labelledby="result-copy">
+            <div class="result-inner">
+              <header class="result-top">
+                <div class="brand-mini brand-mini-small">
+                  <span class="brand-seal" aria-hidden="true">勺</span>
+                  <span class="brand-name">一勺定音</span>
+                </div>
+                <span id="result-mode" class="result-mode">周一 · 实习窗口</span>
+              </header>
+
+              <div class="result-hero">
+                <div class="grade-wrap">
+                  <div id="grade-stamp" class="grade-stamp" data-grade="A">
+                    <span class="grade-rays" aria-hidden="true"></span>
+                    <span id="grade-letter" class="grade-letter">A</span>
+                    <span class="grade-cap">打饭评级</span>
+                  </div>
+                </div>
+                <div class="result-summary">
+                  <p class="result-kicker" id="result-kicker">本日结算</p>
+                  <div class="result-score-line"><strong id="result-score">0</strong><span>分</span></div>
+                  <h2 id="result-copy">有点东西！</h2>
+                  <p id="result-note" class="result-note">手虽抖，心很稳。</p>
+                  <span id="result-record" class="record-badge" hidden>新纪录</span>
+                </div>
+              </div>
+
+              <div class="result-stats">
+                <div class="rstat"><b id="stat-satisfaction">0%</b><span>好评率</span></div>
+                <div class="rstat"><b id="stat-error">0g</b><span>平均误差</span></div>
+                <div class="rstat rstat-warm"><b id="stat-combo">×0</b><span>最高连击</span></div>
+                <div class="rstat"><b id="stat-savings">0</b><span>惜食分</span></div>
+              </div>
+
+              <div class="tremor-card">
+                <div class="tremor-head"><span>抖勺指数</span><b id="tremor-index">0</b><em id="tremor-copy">小抖怡情</em></div>
+                <div class="tremor-meter" aria-hidden="true"><i id="tremor-fill"></i><span></span></div>
+              </div>
+
+              <div id="highlight-card" class="highlight-card">
+                <div class="highlight-head">
+                  <span id="highlight-badge" class="highlight-badge">本局高光</span>
+                  <strong id="highlight-title">黄金一勺</strong>
+                  <span class="highlight-stamp" aria-hidden="true">✦</span>
+                </div>
+                <canvas id="trace-canvas" width="660" height="180" aria-hidden="true"></canvas>
+                <p id="highlight-note" class="highlight-note">分量刚刚好，稳稳落进餐盘。</p>
+              </div>
+
+              <div class="result-actions">
+                <button id="result-primary" class="btn btn-primary btn-wide" type="button">
+                  <span id="result-primary-label">下一天 · 周二小炒窗口</span><span aria-hidden="true">→</span>
+                </button>
+                <div class="result-secondary">
+                  <button id="result-retry" class="btn btn-cream" type="button">再来一次</button>
+                  <button id="result-share" class="btn btn-yellow" type="button">分享战绩 <span aria-hidden="true">↗</span></button>
+                </div>
+                <button id="result-home" class="btn btn-text" type="button">先回主页</button>
+              </div>
+              <p class="result-thanks">今天也记得谢谢食堂的师傅们。</p>
+            </div>
+          </section>
+
+          <!-- ============================== 毕业 ============================== -->
+          <section id="screen-ending" class="screen ending-screen" hidden aria-labelledby="ending-title">
+            <div class="ending-inner">
+              <p class="ending-kicker">打饭师傅的毕业典礼</p>
+              <div class="ending-medal" aria-hidden="true">
+                <svg viewBox="0 0 180 190" role="presentation">
+                  <path d="M55 128 L35 183 L67 168 L83 186 L98 137Z" fill="#E6543A" stroke="#173E40" stroke-width="4" stroke-linejoin="round" />
+                  <path d="M125 128 L145 183 L113 168 L97 186 L82 137Z" fill="#E6543A" stroke="#173E40" stroke-width="4" stroke-linejoin="round" />
+                  <circle cx="90" cy="88" r="68" fill="#FFD166" stroke="#173E40" stroke-width="6" />
+                  <circle cx="90" cy="88" r="54" fill="none" stroke="#B77A26" stroke-width="3" stroke-dasharray="4 8" />
+                  <g transform="translate(90 86) rotate(-28)">
+                    <path d="M-5 -38 L5 -38 L2 12 L-2 12Z" fill="#FFF5DF" stroke="#173E40" stroke-width="3.5" />
+                    <ellipse cx="0" cy="26" rx="26" ry="21" fill="#FFF5DF" stroke="#173E40" stroke-width="4" />
+                    <ellipse cx="0" cy="26" rx="17" ry="13" fill="#EBCFA2" />
+                  </g>
+                  <path d="M29 38 l8 9 12-4 -4 12 9 8 -13 2 -5 12 -8-10 -13 2 5-12 -8-9 13-2Z" fill="#FFF5DF" opacity=".84" />
+                </svg>
+              </div>
+              <h2 id="ending-title">你毕业啦！</h2>
+              <p class="ending-lead">到目前为止，你端稳了 <b id="ending-served">0</b> 勺。</p>
+              <div class="ending-message">
+                <span class="ending-quote-mark" aria-hidden="true">“</span>
+                真正的食堂窗口，<br />每天要重复上千次。<br />
+                <strong>辛苦了，打饭的叔叔阿姨。</strong>
+              </div>
+              <div class="ending-stats">
+                <div><b id="ending-shifts">0</b><span>出战次数</span></div>
+                <div><b id="ending-best">A</b><span>最佳评级</span></div>
+                <div><b>5 / 5</b><span>本周窗口</span></div>
+              </div>
+              <button id="ending-again" class="btn btn-yellow btn-wide" type="button">再抖一勺 · 今日一勺 <span aria-hidden="true">→</span></button>
+              <button id="ending-home" class="btn btn-ending-ghost" type="button">回到主页，明天窗口见</button>
+              <p class="ending-foot">手可以抖，饭不能洒。谢谢你认真对待每一勺。</p>
+            </div>
+          </section>
+
+          <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+          <div id="modal-root" class="modal-root" hidden></div>
+        </main>
+      </div>
+
+      <aside class="desktop-side desktop-right" aria-hidden="true">
+        <div class="side-ticket">
+          <div class="side-ticket-top"><span>今日窗口</span><span>NO. 001</span></div>
+          <h3>打饭师傅的<br />一周菜单</h3>
+          <ul class="side-menu-list">
+            <li><b>周一</b><span>白米饭</span><i>入门</i></li>
+            <li><b>周二</b><span>番茄炒蛋</span><i>有点滑</i></li>
+            <li><b>周三</b><span>麻婆豆腐</span><i>高危</i></li>
+            <li><b>周四</b><span>午高峰</span><i>手忙</i></li>
+            <li><b>周五</b><span>加餐日</span><i>毕业考</i></li>
+          </ul>
+          <div class="side-ticket-bottom"><span>60 秒一局</span><span>手抖指数可测</span></div>
+        </div>
+        <div class="side-quote">
+          <p>“手可以抖，<br />但每一勺都要有良心。”</p>
+          <span>—— 一位不愿透露姓名的食堂师傅</span>
+        </div>
+      </aside>
+    </div>
+    <div class="rotate-hint" role="status" aria-live="polite">
+      <div class="rotate-icon" aria-hidden="true"></div>
+      <b>把手机竖起来</b>
+      <p>一勺定音，竖着玩才稳。</p>
+    </div>
+    <noscript>
+      <div class="noscript-note">《一勺定音》需要启用 JavaScript 才能开饭。请打开浏览器的 JavaScript 后再回来。</div>
+    </noscript>
+  </body>
+</html>
