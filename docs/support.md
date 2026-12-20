@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-- 代码和弹窗已经做好：主菜单右上角会出现一颗爱心按钮，打开“请作者喝杯豆浆”。
-- 目前**已启用微信赞赏码**：作者提供的“XZY 的赞赏码”已裁掉多余留白与底部横幅，保存为 `public/support/wechat-tip.png`（610×610），并在 `src/support.ts` 里配置为 `wechatQrImage: './support/wechat-tip.png'`、`wechatQrCaption: 'XZY 的赞赏码'`；线上爱心入口已显示。
+- 代码和弹窗已经做好，入口分三层，力度依次降低：主菜单右上角**豆浆杯 + 爱心图标**（常驻）、设置弹窗底部一行“♥ 请作者喝杯豆浆 →”、榜单弹窗底部一行“喜欢这个榜？请作者喝杯豆浆 →”（只在玩家主动打开榜单时出现）。没有自动弹窗、红点或闪烁。
+- 目前**已启用微信赞赏码**：作者提供的“XZY 的赞赏码”已裁掉多余留白与底部横幅，保存为 `public/support/wechat-tip.png`（610×610），并在 `src/support.ts` 里配置为 `wechatQrImage: './support/wechat-tip.png'`、`wechatQrCaption: 'XZY 的赞赏码'`；线上三个入口均已显示。
 - 目前**未启用爱发电**：`afdianUrl` 为空，弹窗里不显示爱发电按钮。以后把主页链接填入即可，弹窗自动多一个按钮。
 - 如果以后你在微信里更新/重新生成了赞赏码，把新图发我替换 `public/support/wechat-tip.png` 并重新部署即可。
 - 不接入支付 SDK、不保存订单、不统计打赏名单；游戏里只展示你自己的二维码/链接。
@@ -68,7 +68,7 @@ export const SUPPORT_CONFIG: SupportConfig = {
 };
 ```
 
-两个渠道都为空时，爱心按钮会自动隐藏；只填其中一个就只显示对应渠道。`afdianUrl` 只接受 HTTPS，`wechatQrImage` 必须是本地文件路径或 HTTPS 图片地址；`wechatQrCaption` 是可选的二维码称呼。
+两个渠道都为空时，三个入口都会自动隐藏；只填其中一个就只显示对应渠道。`afdianUrl` 只接受 HTTPS，`wechatQrImage` 必须是本地文件路径或 HTTPS 图片地址；`wechatQrCaption` 是可选的二维码称呼。
 
 改完执行：
 
@@ -93,7 +93,7 @@ pnpm build
 
 - 单元测试（`src/support.test.ts`）覆盖：两个渠道都空时关闭入口、配置微信赞赏码时开启、拒绝非 HTTPS / `javascript:` 链接；
 - 用临时双渠道验证过：390×844 与 375×667 下二维码和爱发电按钮都能完整显示，爱发电链接带 `target="_blank" rel="noopener noreferrer"`；
-- 正式配置真实微信赞赏码后，Playwright E2E 会验证：主菜单爱心按钮可见 → 弹窗打开 → 图片加载成功（`naturalWidth > 0`）→ “XZY 的赞赏码”/“打赏不解锁任何内容”/未成年人提示存在 → 未配置爱发电时不出现爱发电按钮 → 390×844 下弹窗完整显示；不访问任何支付接口。
+- 正式配置真实微信赞赏码后，Playwright E2E 会验证：主菜单豆浆杯爱心按钮可见 → 弹窗打开 → 图片加载成功（`naturalWidth > 0`）→ “XZY 的赞赏码”/“打赏不解锁任何内容”/未成年人提示/温暖文案存在 → 未配置爱发电时不出现爱发电按钮 → 390×844 下弹窗完整显示；设置弹窗底部文字入口和榜单底部文字入口也都能打开同一弹窗。不访问任何支付接口。
 
 ## 赞赏码会过期/定期刷新吗？
 

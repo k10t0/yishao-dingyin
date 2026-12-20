@@ -715,6 +715,16 @@ try {
     await page.locator('.tip-close').click();
     await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
 
+    // 设置里的低调文字入口：不知道爱心含义的人也能找到打赏页
+    await page.locator('#menu-settings').click();
+    await page.waitForSelector('#set-support');
+    assert.equal(await page.locator('#set-support').isVisible(), true);
+    assert.match(await page.locator('#set-support').innerText(), /请作者喝杯豆浆/);
+    await page.locator('#set-support').click();
+    await page.waitForSelector('.tip-modal');
+    await page.locator('.tip-close').click();
+    await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
+
     // 主菜单的奖杯按钮：今日榜默认加载、显示“我”的高亮、榜单信息完整
     await page.locator('#menu-board').click();
     await page.waitForSelector('.board-row');
@@ -748,7 +758,12 @@ try {
     assert.match(text, /番茄炒蛋侠/);
     assert.match(text, /班级码 G23B · 2 位同学上榜/);
     await page.screenshot({ path: path.join(OUT, 'final-board-class.png') });
-    await page.locator('.modal-close').click();
+    // 榜单底部的一行文字入口：看完榜、参与感最强的时候才轻轻出现
+    assert.equal(await page.locator('#board-support').isVisible(), true, '榜单底部应有低调的打赏文字入口');
+    await page.locator('#board-support').click();
+    await page.waitForSelector('.tip-modal');
+    assert.equal(await page.locator('.tip-qr').count(), 1);
+    await page.locator('.tip-close').click();
     await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
 
     // 打完今日一勺 8 单，在结算页提交成绩

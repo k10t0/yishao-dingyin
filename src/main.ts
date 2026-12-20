@@ -1004,6 +1004,7 @@ function openBoardModal(initialTab: BoardTab = 'today', dateKeyArg?: string): vo
       </div>
       <div id="board-list" class="board-list" aria-live="polite"><div class="board-loading">正在端榜…</div></div>
       <p id="board-foot" class="board-foot">昵称与成绩由本机提交，仅供娱乐；请勿填写真实姓名。</p>
+      ${supportEnabled() ? '<div class="board-support-row"><button id="board-support" class="support-entry board-support-entry" type="button">喜欢这个榜？请作者喝杯豆浆 <span aria-hidden="true">→</span></button></div>' : ''}
     </div>`,
     '今日榜与班级榜',
   );
@@ -1034,6 +1035,11 @@ function openBoardModal(initialTab: BoardTab = 'today', dateKeyArg?: string): vo
   modalRoot.querySelector<HTMLButtonElement>('#board-class-go')?.addEventListener('click', () => {
     audio.click();
     void loadBoard();
+  });
+  modalRoot.querySelector<HTMLButtonElement>('#board-support')?.addEventListener('click', () => {
+    audio.unlock();
+    audio.click();
+    openSupportModal();
   });
   setBoardTab(initialTab);
 }
@@ -1144,6 +1150,9 @@ function openHelp(): void {
 }
 
 function openSupportModal(): void {
+  // 从榜单底部点进来时，先停掉榜单请求，避免旧回调写进已经被替换的弹窗。
+  if (boardModal?.controller) boardModal.controller.abort();
+  boardModal = null;
   const qr = SUPPORT_CONFIG.wechatQrImage.trim();
   const afdian = safeSupportUrl(SUPPORT_CONFIG.afdianUrl);
   if (!qr && !afdian) return;
@@ -1180,6 +1189,9 @@ function openSupportModal(): void {
 
 function openSettings(): void {
   const s = save.settings;
+  const supportEntry = supportEnabled()
+    ? '<div class="setting-support"><button id="set-support" class="support-entry" type="button">♥ 请作者喝杯豆浆 <span aria-hidden="true">→</span></button></div>'
+    : '';
   const segButtons = (['easy', 'standard', 'challenge'] as TremorMode[])
     .map(
       (mode) =>
@@ -1209,6 +1221,7 @@ function openSettings(): void {
       <div class="modal-actions">
         <button id="set-help" class="btn btn-cream btn-wide" type="button" style="min-height: 43px; font-family: var(--display); font-size: 18px">怎么打饭？</button>
       </div>
+      ${supportEntry}
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
       <p class="credits">《一勺定音》v1.4.0 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
@@ -1242,6 +1255,11 @@ function openSettings(): void {
   modal.querySelector<HTMLButtonElement>('#set-help')?.addEventListener('click', () => {
     audio.click();
     openHelp();
+  });
+  modal.querySelector<HTMLButtonElement>('#set-support')?.addEventListener('click', () => {
+    audio.unlock();
+    audio.click();
+    openSupportModal();
   });
   modal.querySelector<HTMLButtonElement>('#set-reset')?.addEventListener('click', () => {
     audio.back();
