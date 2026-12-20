@@ -143,13 +143,13 @@ fetchDailyLeaderboard({dateKey, classCode, viewerId, limit:30})
 - **生产域名实测**（`https://xuzhiyu001.github.io/yishao-dingyin/`）：
   - 部署完成后在公网页面里直接调用同一套 RPC 写入一条 `端到端验证 / E2ETEST2 / 432 分 / B 级` 的临时成绩（验证 GitHub Pages → Supabase 的 CORS 与 publishable key POST 链路）；
   - 打开班级榜 `E2ETEST2`，UI 正常显示该行与“班级码 E2ETEST2 · 1 位同学上榜”；
-  - 随后再次在 SQL Editor 里删除所有 `E2ETEST*` 测试数据，并确认 `select count(*) from public.scores` 为 **0**——榜单以空榜状态交付，第一位真实玩家就是第一名。
+  - 随后再次在 SQL Editor 里删除所有 `E2ETEST*` 测试数据，并确认 `select count(*) from public.scores` 为 **0**——v1.3 以空榜状态交付。此后已有玩家提交记录，线上以实时榜单为准，这些真实成绩不应由我们清理。
 
 ### v1.3.1 部署后验证记录
 
 - 单元测试 **78 条**、E2E **6 组**（含练习设置下每日仍为挑战难度的断言）全部通过。
 - v1.3.1 部署到 GitHub Pages 后，用公网页面检查：设置切到练习后，每日简报仍显示“挑战（固定）”，`?test=1` 的每日会话状态为 `{ tremorMode: 'challenge', setting: 'easy', mode: 'daily' }`；同一设置下回到主线周一，简报显示“练习”，会话状态为 `{ tremorMode: 'easy', setting: 'easy', mode: 'campaign' }`，确认设置只作用于主线。
-- 线上数据库保持空榜，没有写入新的测试成绩。
+- v1.3.1 验证只读取/修改了浏览器本地设置和进行中的会话，没有写入任何测试成绩。线上数据库保留已有玩家记录（验证时看到 `test2` 913 分、`phi7heta` 709 分两条），未做清空或改动——它们可能是规则调整前提交的；若要从零开始按新规则比今日榜，需要另行确认后再清理。
 
 ## 后续可做（按性价比）
 

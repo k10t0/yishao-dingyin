@@ -9,7 +9,7 @@
 - 前端使用的公开配置在 [src/leaderboard-config.ts](../src/leaderboard-config.ts)：
   - `LEADERBOARD_URL`：`https://qqbenwmeewdtqdtprrrx.supabase.co`
   - `LEADERBOARD_KEY`：Supabase 的 publishable key（`sb_publishable_...`），是设计上可以公开的客户端 key。
-- 生产环境 RPC 已实测：读取榜单、提交成绩、同设备保留最高分、班级筛选都正常；实测产生的测试成绩已清空。
+- 生产环境 RPC 已实测：读取榜单、提交成绩、同设备保留最高分、班级筛选都正常；我们的测试成绩已清空。**之后玩家真实提交的记录保留不动**（截至 v1.3.1 验证时有 `test2`、`phi7heta` 两条）。
 - 端到端测试里的榜单提交使用 Playwright 网络 mock，不会写入线上数据库。
 
 > **不要**把数据库密码、`service_role` secret key 或任何私人密钥写进仓库或发到聊天里。前端只应持有 Project URL 和 anon / publishable key。
