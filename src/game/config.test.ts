@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DAILY_TREMOR_MODE,
   DAYS,
   DISHES,
+  TREMOR_LEVELS,
   buildBursts,
   buildOrders,
   createCampaignConfig,
   createDailyConfig,
+  tremorModeFor,
   variantMultiplier,
 } from './config';
 import { hashString, localDateKey } from './rng';
@@ -128,6 +131,19 @@ describe('关卡会话配置', () => {
     expect(c.seed).not.toBe(a.seed);
     expect(a.dateLabel).toBe('12月20日');
     expect(a.dateKey).toBe(key);
+    expect(a.tip).toContain('挑战');
+  });
+
+  it('每日一勺固定最高难度：不论手抖设置如何都用挑战 ×1.32，主线仍跟随设置', () => {
+    expect(DAILY_TREMOR_MODE).toBe('challenge');
+    expect(TREMOR_LEVELS.challenge.mult).toBe(Math.max(...Object.values(TREMOR_LEVELS).map((level) => level.mult)));
+    expect(TREMOR_LEVELS.challenge.mult).toBe(1.32);
+    for (const setting of ['easy', 'standard', 'challenge'] as const) {
+      expect(tremorModeFor('daily', setting)).toBe('challenge');
+    }
+    expect(tremorModeFor('campaign', 'easy')).toBe('easy');
+    expect(tremorModeFor('campaign', 'standard')).toBe('standard');
+    expect(tremorModeFor('campaign', 'challenge')).toBe('challenge');
   });
 
   it('本地日期键使用本地时区，格式正确', () => {

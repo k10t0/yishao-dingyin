@@ -7,6 +7,7 @@ import {
   TREMOR_LEVELS,
   createCampaignConfig,
   createDailyConfig,
+  tremorModeFor,
   tremorCopy,
 } from './game/config';
 import { Renderer } from './game/renderer';
@@ -352,8 +353,8 @@ function refreshMenu(): void {
   dailyBtn.setAttribute(
     'aria-label',
     save.daily?.dateKey === todayKey
-      ? `今日一勺 ${dateLabel(today)}，今日最佳 ${save.daily.grade} 级`
-      : `今日一勺 ${dateLabel(today)}`,
+      ? `今日一勺 ${dateLabel(today)}，固定挑战难度，今日最佳 ${save.daily.grade} 级`
+      : `今日一勺 ${dateLabel(today)}，固定挑战难度`,
   );
   updateSoundButtons();
 }
@@ -401,8 +402,9 @@ function beginBriefing(source: StartSource, config: SessionConfig): void {
   lastOutcome = null;
   scoreAnimToken += 1;
   let s!: GameSession;
+  const tremorMode = tremorModeFor(config.mode, save.settings.tremor);
   s = new GameSession(config, {
-    tremorMode: save.settings.tremor,
+    tremorMode,
     onEvent: (evt) => onSessionEvent(evt, s),
   });
   session = s;
@@ -426,7 +428,8 @@ function fillBriefing(s: GameSession): void {
   briefingBlurb.textContent = config.blurb;
   briefingCount.textContent = String(config.orders.length);
   briefingDish.textContent = uniqueDishes.length > 1 ? `${uniqueDishes.length} 种菜轮换` : uniqueDishes[0] ?? firstDish.name;
-  briefingTremor.textContent = TREMOR_LEVELS[save.settings.tremor].label;
+  briefingTremor.textContent =
+    config.mode === 'daily' ? `${TREMOR_LEVELS[s.tremorMode].label}（固定）` : TREMOR_LEVELS[s.tremorMode].label;
   briefingTip.textContent = config.tip;
   if (briefingCard) {
     briefingCard.style.setProperty('--accent', config.accent);
@@ -1128,7 +1131,7 @@ function openHelp(): void {
       <div class="help-note">
         <b>连击</b>：连续成功出餐会提高得分倍率，最高 ×2.0；让学生等走或洒掉整勺会打断连击。<br />
         <b>惜食分</b>：洒掉、滴掉的菜越少，分数越高。每一勺都来之不易。<br />
-        <b>今日一勺</b>：以本地日期为种子，所有玩家同一锅订单、同一段抖动，每天都能和自己比一比。
+        <b>今日一勺</b>：以本地日期为种子，所有玩家同一锅订单、同一段抖动，并固定按最高难度“挑战 ×1.32”计算，每天都能和自己、和同学比一比。
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-primary btn-wide" data-close-modal style="min-height: 47px; font-size: 20px">知道了，去试试 <span aria-hidden="true">→</span></button>
@@ -1150,7 +1153,7 @@ function openSettings(): void {
     `<div class="modal-card">
       <button class="modal-close" type="button" data-close-modal aria-label="关闭设置">×</button>
       <h2 class="modal-title">调一调</h2>
-      <p class="modal-sub">手抖是命，强度是选择。设置会保存在这台设备上。</p>
+      <p class="modal-sub">手抖是命，强度是选择。今日一勺固定挑战 ×1.32；这里的强度只作用于主线五天。</p>
       <div class="setting-list">
         <div class="setting-row">
           <div><b>音效</b><small>锅碗瓢盆，全靠 WebAudio 现场合成</small></div>
@@ -1159,7 +1162,7 @@ function openSettings(): void {
         <div class="setting-block">
           <b>手抖强度</b>
           <div class="seg" role="group" aria-label="手抖强度">${segButtons}</div>
-          <small id="set-tremor-note">${TREMOR_LEVELS[s.tremor].note}${session ? ' 修改将在下一局生效。' : ''}</small>
+          <small id="set-tremor-note">只作用于主线 · ${TREMOR_LEVELS[s.tremor].note}${session ? ' 修改将在下一局生效。' : ''}</small>
         </div>
         <div class="setting-row">
           <div><b>减少动效</b><small>关掉镜头晃动与一部分漂浮动画</small></div>
@@ -1170,7 +1173,7 @@ function openSettings(): void {
         <button id="set-help" class="btn btn-cream btn-wide" type="button" style="min-height: 43px; font-family: var(--display); font-size: 18px">怎么打饭？</button>
       </div>
       <button id="set-reset" class="btn btn-danger-text" type="button">重置五个窗口的进度</button>
-      <p class="credits">《一勺定音》v1.3 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
+      <p class="credits">《一勺定音》v1.3.1 · 标题字体：站酷快乐体（OFL）<br />全部音效实时合成 · 无需账号 · 不上传分享卡 · 无广告</p>
     </div>`,
     '设置',
   );
@@ -1188,7 +1191,7 @@ function openSettings(): void {
         b.setAttribute('aria-pressed', String(b.dataset.tremor === mode));
       });
       const note = modal.querySelector<HTMLElement>('#set-tremor-note');
-      if (note) note.textContent = `${TREMOR_LEVELS[mode].note}${session ? ' 修改将在下一局生效。' : ''}`;
+      if (note) note.textContent = `只作用于主线 · ${TREMOR_LEVELS[mode].note}${session ? ' 修改将在下一局生效。' : ''}`;
       audio.click();
     });
   });
@@ -1612,9 +1615,12 @@ if (new URLSearchParams(location.search).has('test')) {
     getState: () => ({
       ui,
       save: JSON.parse(JSON.stringify(save)) as SaveData,
-      session: session
-        ? {
+          session: session
+            ? {
             phase: session.phase,
+            mode: session.config.mode,
+            tremorMode: session.tremorMode,
+            tremorAmp: session.tremorAmp,
             time: session.time,
             currentIndex: session.currentIndex,
             total: session.orders.length,

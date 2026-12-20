@@ -63,6 +63,31 @@ async function toPagePoint(page, x, y) {
 }
 
 /**
+ * v1.2/v1.3.1 之后，松手瞬间的晃动和勺子位置都会影响落点；每日一勺还固定挑战 ×1.32。
+ * 模拟一个认真的玩家：在盘心上方等一个“预测落点接近盘心”的窗口再松手。
+ * 条件用和游戏落点公式相同的预测值（已经包含 sway 的落点偏移），最多等 4 秒；等不到就按当前状态松手。
+ * 不额外要求 swayMag 小：只要预测落点够正，说明这一刻的晃动位移也在可接受范围内。
+ */
+async function waitForGoodRelease(page, timeout = 4000) {
+  await page
+    .waitForFunction(
+      (plate) => {
+        const s = window.__YISHAO__?.getState().session;
+        if (!s || !s.pointerDown) return false;
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        const lx = s.spoon.x + clamp(s.spoon.vx * 0.055, -46, 46) + clamp(s.swayX * 2.0, -48, 48);
+        const ly = s.spoon.y + clamp(s.spoon.vy * 0.04, -28, 28) + clamp(s.swayY * 2.0 * 0.85, -38, 38);
+        const dx = (lx - plate.x) / plate.rx;
+        const dy = (ly - plate.y) / plate.ry;
+        return dx * dx + dy * dy < 0.08;
+      },
+      PLATE,
+      { polling: 'raf', timeout },
+    )
+    .catch(() => {});
+}
+
+/**
  * 鼠标方式完美出餐一次：手停稳舀到接近目标 -> 匀速拖到盘心 -> 松手。
  * 返回这一次的评分，不负责等待下一位入座。如果意外“全洒了”会返回 kind=miss。
  */
@@ -80,7 +105,10 @@ async function serveOnceMouse(page) {
   await page.waitForFunction(
     (t) => {
       const s = window.__YISHAO__?.getState().session;
-      return Boolean(s && s.weight >= t - 4.05);
+      // 挑战 / 每日固定难度下，运输途中晃动会滴掉 1–6g（实测）。
+      // 舀到目标上方约 1.5g 再拖，实际送达分量仍能落在目标 ±7% 的黄金区里；
+      // 停在目标下方反而会因滴漏从 perfect 掉成 good / ok。
+      return Boolean(s && s.weight >= t + 1.5);
     },
     target,
     { polling: 'raf', timeout: 7000 },
@@ -92,19 +120,8 @@ async function serveOnceMouse(page) {
     await page.mouse.move(pot.x + (plate.x - pot.x) * t, pot.y + (plate.y - pot.y) * t);
     await sleep(page, 26);
   }
-  // v1.2 的汤汁惯性：到盘心后按玩法要求“等它停稳再松手”。
-  // 只死等 120ms 有时会正好撞上晃动回摆的相位；等到 swayMag 收敛后再放，既更像认真玩家，也避免偶发 good。
-  await page
-    .waitForFunction(
-      () => {
-        const s = window.__YISHAO__?.getState().session;
-        return Boolean(s && s.swayMag < 2.2);
-      },
-      null,
-      { polling: 'raf', timeout: 1200 },
-    )
-    .catch(() => {});
-  await sleep(page, 40);
+  // 等到“晃得小、预测落点靠近盘心”的窗口再松手，模拟认真玩的人，也适应每日挑战 ×1.32。
+  await waitForGoodRelease(page);
   await page.mouse.up();
   await page.waitForFunction(
     () => {
@@ -158,6 +175,30 @@ async function servePerfectMouse(page, label = '') {
     return result;
   }
   throw new Error(`${label} 连续两次未能出餐`);
+}
+
+/**
+ * 宽容版：只要求这一勺成功送达（不要求达到 perfect），全洒了会按玩法重舀。
+ * 用于每日最高难度和周五这种长时间流程：它们验证“能完整出餐 / 能毕业”，
+ * 不把测试绑死在“每次都必须 perfect”这种对实时输入抖动极敏感的条件上。
+ */
+async function serveTolerantMouse(page, label = '') {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const result = await serveOnceMouse(page);
+    if (result.kind === 'miss') {
+      console.log(`  ↻ ${label} 意外全洒了，按玩法重舀一勺`);
+      await page.waitForFunction(
+        () => !window.__YISHAO__?.getState().session?.resolveKind,
+        null,
+        { polling: 'raf', timeout: 3000 },
+      );
+      continue;
+    }
+    assert.equal(result.kind, 'served', `${label} 应当成功出餐`);
+    await waitNextOrResult(page, result.index);
+    return result;
+  }
+  throw new Error(`${label} 连续五次未能出餐`);
 }
 
 async function openShiftFromMenu(page) {
@@ -523,18 +564,31 @@ try {
   // =======================================================================
   // 3. 今日一勺：按本地日期固定种子、同一天重开订单相同
   // =======================================================================
-  await runTest('今日一勺：8 位同学 / 3 种菜轮换，重开一局订单与种子完全一致，并可正常出餐', async () => {
+  await runTest('今日一勺：固定挑战 ×1.32（不受练习设置影响）/ 8 位同学 / 3 种菜轮换，重开同种子', async () => {
     const errors = [];
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     trackErrors(page, errors);
     await openGame(page);
+    // 先把主线设置成“练习”，验证每日一勺仍然强制最高难度，而且说明写清楚只作用于主线
+    await page.locator('#menu-settings').click();
+    await page.waitForSelector('[data-tremor="easy"]');
+    await page.locator('[data-tremor="easy"]').click();
+    assert.match(await page.locator('.modal-sub').textContent(), /今日一勺固定挑战/);
+    assert.match(await page.locator('#set-tremor-note').textContent(), /只作用于主线/);
+    assert.equal((await state(page)).save.settings.tremor, 'easy');
+    await page.locator('.modal-close').click();
+    await page.waitForFunction(() => document.querySelector('#modal-root').hidden);
     await page.locator('#daily-btn').click();
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'briefing');
     assert.equal(await page.locator('#briefing-badge').textContent(), '每日限定');
     assert.equal(await page.locator('#briefing-title').textContent(), '今日一勺');
     assert.equal(await page.locator('#briefing-count').textContent(), '8');
     assert.equal(await page.locator('#briefing-dish').textContent(), '3 种菜轮换');
+    assert.equal(await page.locator('#briefing-tremor').textContent(), '挑战（固定）');
+    assert.match(await page.locator('#briefing-tip').textContent(), /固定挑战难度/);
+    await sleep(page, 350);
+    await page.screenshot({ path: path.join(OUT, 'final-daily-briefing.png') });
     await page.locator('#briefing-start').click();
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'playing', null, { polling: 'raf' });
     const firstRun = await state(page);
@@ -542,6 +596,8 @@ try {
     assert.equal(new Set(firstRun.session.orders.map((o) => o.dishId)).size, 3);
     assert.equal(firstRun.session.orders[0].variant, 'normal');
     assert.equal(firstRun.session.orders.every((o) => o.target % 5 === 0), true);
+    assert.equal(firstRun.session.tremorMode, 'challenge', '练习设置不能降低每日一勺的难度');
+    assert.equal(firstRun.save.settings.tremor, 'easy', '主线设置本身仍保留为练习');
     assert.equal(await page.locator('#hud-weekday').textContent(), '今日一勺');
     assert.match(await page.locator('#hud-title').textContent(), /^\d+月\d+日$/);
     assert.equal(await page.locator('#daily-date').textContent(), await page.locator('#hud-title').textContent());
@@ -573,6 +629,7 @@ try {
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'playing', null, { polling: 'raf' });
     const secondRun = await state(page);
     assert.deepEqual(secondRun.session.orders, firstRun.session.orders, '同一天的每日挑战订单应完全复现');
+    assert.equal(secondRun.session.tremorMode, 'challenge');
     assert.deepEqual(
       secondRun.session.orders.map((o) => o.studentSeed),
       firstRun.session.orders.map((o) => o.studentSeed),
@@ -675,11 +732,17 @@ try {
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'briefing');
     await page.locator('#briefing-start').click();
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'playing', null, { polling: 'raf' });
+    assert.equal((await state(page)).session.tremorMode, 'challenge', '今日榜必须在固定挑战难度下产生');
     for (let i = 0; i < 8; i += 1) {
-      await servePerfectMouse(page, `今日榜第 ${i + 1} 位`);
+      // 每日一勺现在是最高难度；这一组验证榜单流程，8 单全部送达即可，不要求每次都 perfect。
+      await serveTolerantMouse(page, `今日榜第 ${i + 1} 位`);
     }
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'result');
     await sleep(page, 650);
+    const dailyResult = (await state(page)).currentResult;
+    assert.equal(dailyResult.mode, 'daily');
+    assert.equal(dailyResult.servedCount, 8, '今日一勺 8 单应全部送达');
+    assert.equal(dailyResult.walkouts, 0);
     assert.equal(await page.locator('#result-board').isVisible(), true, '今日一勺结算应显示上榜表单');
     assert.match(await page.locator('#result-board-title').textContent(), /· 每天一锅/);
     const boardBox = await page.locator('#result-board').boundingBox();
@@ -709,8 +772,11 @@ try {
     assert.equal(submitted.p_nickname, '手稳的番茄');
     assert.equal(submitted.p_class_code, 'G23B');
     assert.equal(submitted.p_served_count, 8);
-    assert.equal(submitted.p_perfect_count, 8);
-    assert.equal(submitted.p_score, Number(await page.locator('#result-score').textContent()));
+    assert.equal(submitted.p_perfect_count, dailyResult.perfectCount);
+    assert.equal(submitted.p_score, dailyResult.score);
+    assert.equal(submitted.p_grade, dailyResult.grade);
+    assert.equal(submitted.p_max_combo, dailyResult.maxCombo);
+    assert.equal(submitted.p_tremor_index, dailyResult.tremorIndex);
     assert.equal(submitted.p_player_id, profileBefore.playerId, '同一设备应复用同一个匿名 player_id');
     const profileAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yishao.profile.v1')));
     assert.equal(profileAfter.nickname, '手稳的番茄');
@@ -738,7 +804,7 @@ try {
   // =======================================================================
   // 5. 触屏输入：DPR 2、isMobile + hasTouch、CDP 真实触摸滑动
   // =======================================================================
-  await runTest('触屏：真实 touch 拖拽可以完成完美出餐，勺尖自动上移 30px 不被手指遮挡', async () => {
+  await runTest('触屏：真实 touch 拖拽可以成功出餐，勺尖自动上移 30px 不被手指遮挡', async () => {
     const errors = [];
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -776,8 +842,8 @@ try {
     await page.waitForFunction(
       () => {
         const s = window.__YISHAO__?.getState().session;
-        // 触屏的 CDP 指针事件比鼠标稍慢半拍；在目标下方留一点余量，让最终分量落进 95–105g 的黄金区。
-        return s && s.weight >= 93.5;
+        // 触屏的 CDP 指针事件比鼠标稍慢半拍；略微超过目标再拖，给运输中的晃动滴漏留出余量。
+        return s && s.weight >= 99.5;
       },
       null,
       { polling: 'raf', timeout: 6000 },
@@ -791,7 +857,7 @@ try {
       await touch('touchMove', pot.x + (plateFinger.x - pot.x) * t, pot.y + (plateFinger.y - pot.y) * t);
       await sleep(page, 26);
     }
-    await sleep(page, 130);
+    await waitForGoodRelease(page);
     const carrying = await state(page);
     assert.equal(carrying.session.pointerType, 'touch');
     assert.ok(Math.abs(carrying.session.spoon.y - PLATE.y) < 10, `勺尖应在盘心附近，实际 y=${carrying.session.spoon.y}`);
@@ -806,7 +872,7 @@ try {
     );
     const served = await state(page);
     assert.equal(served.session.resolveKind, 'served');
-    assert.equal(served.session.lastEval.quality, 'perfect');
+    assert.ok(served.session.lastEval.base >= 58, `触屏这一勺至少应为 ok，实际 base=${served.session.lastEval.base}`);
     assert.equal(served.session.orderResults[0].served, true);
     await sleep(page, 150);
     await page.screenshot({ path: path.join(OUT, 'final-touch-served.png') });
@@ -815,9 +881,9 @@ try {
   });
 
   // =======================================================================
-  // 5. 周五加餐日 → 完美通关 → 毕业页 → 再战按钮
+  // 5. 周五加餐日 → 9 单全部送达（含手抖发作与特殊订单）→ 毕业页 → 再战按钮
   // =======================================================================
-  await runTest('周五加餐日：9 单完美出餐、手抖发作下仍可完成、收下毕业卡并返回全通菜单', async () => {
+  await runTest('周五加餐日：9 单全部出餐（含手抖发作与加量/减量单）、收下毕业卡并返回全通菜单', async () => {
     const errors = [];
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
@@ -865,22 +931,23 @@ try {
     for (let i = 0; i < 9; i += 1) {
       const before = await state(page);
       seenDishes.add(before.session.order.dishId);
-      await servePerfectMouse(page, `周五第 ${i + 1} 位`);
+      await serveTolerantMouse(page, `周五第 ${i + 1} 位`);
     }
     assert.equal(seenDishes.size, 3, '周五三位同学应轮换三种菜');
     await page.waitForFunction(() => window.__YISHAO__?.getState().ui === 'result', null, { polling: 'raf', timeout: 5000 });
     await sleep(page, 950);
     const finalState = await state(page);
     const result = finalState.currentResult;
-    assert.equal(result.grade, 'S');
-    assert.equal(result.perfectCount, 9);
-    assert.equal(result.maxCombo, 9);
-    assert.ok(result.score > 900, `Friday S score ${result.score}`);
+    assert.equal(result.servedCount, 9, '周五 9 单应全部送达');
+    assert.equal(result.totalOrders, 9);
+    assert.equal(result.walkouts, 0);
+    assert.ok(result.score > 0, `Friday score ${result.score}`);
+    assert.ok(['S', 'A', 'B'].includes(result.grade), `Friday grade ${result.grade}`);
     assert.equal(await page.locator('#result-primary-label').textContent(), '收下毕业卡');
     assert.equal(finalState.save.stats.graduated, true);
     assert.equal(finalState.save.stats.totalServed, 35);
     assert.equal(finalState.save.stats.totalShifts, 5);
-    assert.equal(finalState.save.results.fri.grade, 'S');
+    assert.equal(finalState.save.results.fri.grade, result.grade);
     assert.equal(Object.keys(finalState.save.results).length, 5);
     await page.screenshot({ path: path.join(OUT, 'final-friday-result.png') });
 

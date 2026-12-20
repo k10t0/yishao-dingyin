@@ -391,4 +391,16 @@ describe('舀取、运输与出餐', () => {
     expect(a.tremor.sample(1.234)).toEqual(b.tremor.sample(1.234));
     expect(a.orders).toEqual(b.orders);
   });
+
+  it('每日一勺强制最高难度：传入练习也按挑战 ×1.32 计算；主线仍跟随传入设置', () => {
+    const daily = new GameSession(createDailyConfig('2026-12-20', '12月20日', 20261220), {
+      tremorMode: 'easy',
+    });
+    expect(daily.tremorMode).toBe('challenge');
+    expect(daily.tremor.modeMult).toBe(1.32);
+
+    const campaign = new GameSession(createCampaignConfig(DAYS[0], 5), { tremorMode: 'easy' });
+    expect(campaign.tremorMode).toBe('easy');
+    expect(campaign.tremor.modeMult).toBe(0.7);
+  });
 });

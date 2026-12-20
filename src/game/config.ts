@@ -40,6 +40,17 @@ export const TREMOR_LEVELS: Record<
   challenge: { label: '挑战', mult: 1.32, note: '给手艺人的硬核考验。' },
 };
 
+/**
+ * v1.3.1 公平性规则：每日一勺统一按最高难度（挑战 ×1.32）计算，
+ * 不读取玩家设置里的手抖强度；练习/标准/挑战只作用于主线五天。
+ * 这样“今日榜 / 班级榜”上的分数才是在同一抖幅下比出来的。
+ */
+export const DAILY_TREMOR_MODE: TremorMode = 'challenge';
+
+export function tremorModeFor(mode: SessionConfig['mode'], setting: TremorMode): TremorMode {
+  return mode === 'daily' ? DAILY_TREMOR_MODE : setting;
+}
+
 export const DISHES: Record<DishId, DishDef> = {
   rice: {
     id: 'rice',
@@ -324,7 +335,7 @@ export function createDailyConfig(dateKey: string, label: string, seed: number):
     title: label,
     shortTitle: '今日一勺',
     blurb: '同一天，同一锅，同样的手抖。',
-    tip: '今天的订单和抖动节奏对所有人都一样。稳住，看看你能拿几分。',
+    tip: '今日一勺固定挑战难度 ×1.32：同样的订单、同样的抖动。稳住，看看你能拿几分。',
     accent: '#2F7C78',
     orders,
     baseTremor: 10.5,

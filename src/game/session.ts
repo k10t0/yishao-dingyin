@@ -1,4 +1,5 @@
 import {
+  DAILY_TREMOR_MODE,
   DISHES,
   PLATE,
   POT,
@@ -190,7 +191,8 @@ export class GameSession {
 
   constructor(config: SessionConfig, options: SessionOptions = {}) {
     this.config = config;
-    this.tremorMode = options.tremorMode ?? 'standard';
+    // 每日一勺统一最高难度：即使调用方传了练习/标准，也强制挑战 ×1.32。
+    this.tremorMode = config.mode === 'daily' ? DAILY_TREMOR_MODE : (options.tremorMode ?? 'standard');
     this.tremor = new TremorModel(config.seed, config.baseTremor, TREMOR_LEVELS[this.tremorMode].mult);
     this.listener = options.onEvent;
     this.now = options.now ?? (() => new Date());

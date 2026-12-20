@@ -1,7 +1,7 @@
 {
   "name": "yishao-dingyin",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "type": "module",
   "description": "《一勺定音》— 一款关于手抖、稳准和午餐尊严的竖屏网页小游戏",
   "engines": {
